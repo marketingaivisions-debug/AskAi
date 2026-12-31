@@ -50,6 +50,7 @@ The `Dockerfile` has everything Railway needs. In [Railway](https://railway.com)
 3. Under Variables, add `ASK_AI_PASSWORD`, at least 12 characters. The app stays locked until it is there. Changing it signs every device out.
 4. Also add `TZ`, your time zone, such as `Asia/Kolkata`. Scheduled tasks use that clock.
 5. Under Settings, make a public domain, open it and sign in. Then add your API key in the app, in Settings under AI connection.
+6. Under Settings, set the health check path to `/api/health`, so a version that does not start is never used.
 
 - The copy online and the one on your computer are separate: each has its own chats, settings and keys.
 - Everyone with the password sees and can do everything, also in GoHighLevel. Give it only to people you trust with that.
