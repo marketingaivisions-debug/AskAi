@@ -439,9 +439,11 @@ const everything = [...tools, ...moreTools, ...ownerTools]
 const byName = new Map(everything.map((tool) => [tool.name, tool]))
 const inReal = { ...live, ...liveMore, ...liveOwner }
 
+/** These look at or change the agency as a whole, so a chat in one sub-account does not have them. */
+const AGENCY = new Set(['list_sub_accounts', 'list_plans', 'create_sub_account'])
 /** The tool list sent to the model. It is stored with each chat and never changes for that chat. */
-export function toolDefinitions(): Anthropic.Beta.BetaTool[] {
-  return everything.map((tool) => {
+export function toolDefinitions(inOneAccount = false): Anthropic.Beta.BetaTool[] {
+  return everything.filter((tool) => !inOneAccount || !AGENCY.has(tool.name)).map((tool) => {
     const { $schema: _, ...schema } = z.toJSONSchema(tool.schema, { io: 'input' })
     return { name: tool.name, description: tool.description, input_schema: schema as Anthropic.Beta.BetaTool.InputSchema, eager_input_streaming: true }
   })
@@ -459,8 +461,16 @@ export interface ToolCheck {
   /** Why it cannot run, worded for the model. */
   problem: string | null
 }
+/** Why a chat in one sub-account may not do this. The app decides it, whatever the model was told or believes. */
+function outside(only: string, tool: Tool, input: any): string | null {
+  const place = accountName(only)
+  if (AGENCY.has(tool.name) || (tool.area && !tool.account)) return `This chat works in ${place} only, and this is about the whole agency. The person can do it from the agency view.`
+  if (tool.account && [tool.account(input)].flat().some((id) => id !== only)) return `This chat works in ${place} only, so it cannot reach other sub-accounts. For another one, the person can switch at the top of the page.`
+  const others = tool.name === 'update_user' ? user(input.user_id).others ?? 0 : 0
+  return others ? `This person works in ${count(others, 'other sub-account')} too, where the change would count as well. The person can do it from the agency view.` : null
+}
 /** Describes a call and says whether it is allowed at all. Approval is a separate question. */
-export function checkCall(name: string, input: unknown): ToolCheck {
+export function checkCall(name: string, input: unknown, only?: string | null): ToolCheck {
   const tool = byName.get(name)
   const failed = (problem: string): ToolCheck => ({ tool: name, label: name.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase()), risk: tool?.risk ?? 'free', details: [], real: false, problem })
   if (!tool) return failed(`There is no tool called ${name}.`)
@@ -468,6 +478,8 @@ export function checkCall(name: string, input: unknown): ToolCheck {
   if (!parsed.success) return failed(`The input was not valid. ${z.prettifyError(parsed.error)}`)
   const real = ghlConnected() && (!!tool.area || ['list_sub_accounts', 'list_plans', 'create_sub_account'].includes(name))
   try {
+    const barred = only && outside(only, tool, parsed.data)
+    if (barred) return failed(barred)
     const details = (tool.details?.(parsed.data) ?? [])
       .filter((row): row is [string, string | number] => row[1] !== undefined && row[1] !== '')
       .map(([key, value]): [string, string] => [key, String(value)])
@@ -491,7 +503,7 @@ export function needsApproval(risk: Risk, mode: ApprovalMode, always: ToolCheck[
 }
 /** Runs a call. Access is checked again here, because it can change while a chat waits for approval. */
 export async function runCall(name: string, input: unknown, context: ToolContext): Promise<ToolOutcome> {
-  const check = checkCall(name, input)
+  const check = checkCall(name, input, context.accountId)
   if (check.problem) return { content: check.problem, isError: true, summary: check.problem }
   // What was approved for a sample must never happen for real.
   if (context.real !== undefined && context.real !== check.real) return { content: 'GoHighLevel was connected or disconnected since this was shown, so it did not run. Look the sub-account up again first.', isError: true, summary: 'Not run, because the GoHighLevel connection changed' }

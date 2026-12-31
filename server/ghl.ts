@@ -13,6 +13,8 @@ const VERSION = '2021-07-28'
 export const burst = { ms: 10_000 }
 const TIMEOUT = 30_000
 const FRESH = 5 * 60_000
+/** The list of sub-accounts comes in pages. Reading a few side by side is much quicker for an agency with thousands. */
+const PAGE = 100, SIDE_BY_SIDE = 5, MOST = 20_000
 
 export type Json = Record<string, any>
 /** A problem with GoHighLevel, worded for the AI and the person. Status 0 means that no answer came. */
@@ -37,8 +39,8 @@ export const agency = () => tokens().agency
 
 export function ghlStatus(): GhlStatus {
   const { agency: whole, accounts } = tokens()
-  const names = all<{ id: string; name: string }>('SELECT id, name FROM accounts WHERE live = 1 ORDER BY name COLLATE NOCASE')
-  return { connected: ghlConnected(), agency: !!whole, total: names.length, tokens: names.filter((row) => accounts[row.id]) }
+  const names = tellApart(all<Named>('SELECT id, name, city FROM accounts WHERE live = 1 ORDER BY name COLLATE NOCASE'))
+  return { connected: ghlConnected(), agency: !!whole, total: names.length, tokens: names.filter((row) => accounts[row.id]).map(({ id, name }) => ({ id, name })) }
 }
 
 // ---- Requests
@@ -75,7 +77,22 @@ export async function send<T = Json>(token: string, method: 'GET' | 'POST' | 'PU
   }
 }
 
-const nameOf = (id: string) => one<{ name: string }>('SELECT name FROM accounts WHERE id = ?', id)?.name ?? 'This sub-account'
+interface Named { id: string; name: string; city: string }
+/** Adds the city, or the end of the ID, to sub-accounts with the same name, so that nobody approves something for the wrong client. */
+export function tellApart<T extends Named>(rows: T[]): T[] {
+  const plain = (text: string) => text.toLowerCase().replace(/\s+/g, '')
+  const same = Map.groupBy(rows, (row) => plain(row.name))
+  return rows.map((row) => {
+    const twins = same.get(plain(row.name))!
+    if (twins.length === 1) return row
+    const cityIsEnough = row.city && twins.filter((twin) => plain(twin.city) === plain(row.city)).length === 1
+    return { ...row, name: `${row.name} (${cityIsEnough ? row.city : `ID ends in ${row.id.slice(-4)}`})` }
+  })
+}
+const known = (id: string) => tellApart(all<Named>(
+  'SELECT b.id, b.name, b.city FROM accounts a JOIN accounts b ON b.live = a.live AND b.name = a.name COLLATE NOCASE WHERE a.id = ?', id)).find((row) => row.id === id)?.name
+export const accountName = (id: string) => known(id) ?? 'an unknown sub-account'
+const nameOf = (id: string) => known(id) ?? 'This sub-account'
 const HOW = 'open that sub-account in GoHighLevel, then Settings > Private Integrations, create a token, and add it here under Connectors'
 /** A request inside one sub-account, with its own token, or else the agency's. */
 export async function call<T = Json>(accountId: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, options: Call = {}, prefer: 'own' | 'agency' = 'own'): Promise<T> {
@@ -113,25 +130,38 @@ export function saveLocations(list: Json[]) {
   for (const row of list) {
     run(`INSERT INTO accounts (id, name, city, industry, email, phone, timezone, plan_id, level_id, ask_ai, created_at, live) VALUES (?, ?, ?, '', ?, ?, ?, 'plan_ghl', 'level_operator', 1, ?, 1)
          ON CONFLICT (id) DO UPDATE SET name = excluded.name, city = excluded.city, email = excluded.email, phone = excluded.phone, timezone = excluded.timezone, live = 1`,
-      String(row.id), String(row.name ?? 'No name'), [row.city, row.state].filter(Boolean).join(', '), row.email ?? '', row.phone ?? '', row.timezone ?? '', Date.now())
+      String(row.id), String(row.name ?? '').trim().replace(/\s+/g, ' ') || 'No name', [row.city, row.state].filter(Boolean).join(', '), row.email ?? '', row.phone ?? '', row.timezone ?? '', Date.now())
   }
 }
 async function listLocations(token: string) {
   const found: Json[] = []
-  const page = 100
-  for (let skip = 0; skip < 5_000; skip += page) {
-    const { locations = [] } = await send(token, 'GET', '/locations/search', { query: { limit: page, skip } })
-    found.push(...locations)
-    if (locations.length < page) return { found, complete: true }
+  // The first page alone: most agencies have no more.
+  for (let skip = 0, pages = 1; skip < MOST; skip += pages * PAGE, pages = SIDE_BY_SIDE) {
+    const answers = await Promise.allSettled(Array.from({ length: pages }, (_, index) => send(token, 'GET', '/locations/search', { query: { limit: PAGE, skip: skip + index * PAGE } })))
+    for (const answer of answers) {
+      if (answer.status === 'rejected') throw answer.reason
+      const { locations = [] } = answer.value
+      found.push(...locations)
+      // What comes after the last page does not matter, not even an error. One that came twice means that another was missed.
+      if (locations.length < PAGE) return { found, complete: new Set(found.map((row) => row.id)).size === found.length }
+    }
   }
   return { found, complete: false }
 }
 let synced = 0
+let syncing: Promise<void> | null = null
 /** Reads the agency's list of sub-accounts again, at most every few minutes. */
-export async function syncLocations(force = false) {
+export function syncLocations(force = false): Promise<void> {
+  if (!agency() || (!force && Date.now() - synced < FRESH)) return Promise.resolve()
+  // Two chats at once share one reading.
+  return syncing ??= readLocations().finally(() => { syncing = null })
+}
+async function readLocations() {
   const { agency: whole, accounts } = tokens()
-  if (!whole || (!force && Date.now() - synced < FRESH)) return
+  if (!whole) return
   const { found, complete } = await listLocations(whole.token)
+  // Disconnected, or connected with another token, in the meantime.
+  if (agency()?.token !== whole.token) return
   synced = Date.now()
   transaction(() => {
     saveLocations(found)

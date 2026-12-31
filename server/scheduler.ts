@@ -12,7 +12,7 @@ const LATE = 6 * 60 * MINUTE
 export function startTask(id: string, note = ''): string {
   const task = getTask(id)
   try {
-    const chatId = startChat({ text: task.prompt }, { approval: getSettings().approval, taskId: id, title: task.title })
+    const chatId = startChat({ text: task.prompt }, { approval: getSettings().approval, accountId: task.accountId, taskId: id, title: task.title })
     run('UPDATE tasks SET last_run_at = ?, last_chat_id = ? WHERE id = ?', Date.now(), chatId, id)
     addRun(id, 'running', note, chatId)
     return chatId

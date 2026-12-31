@@ -4,9 +4,11 @@ import type { BlockView, ChatView, Mention, MessageView, Question, Source, StepV
 import { api, onLive } from './api.ts'
 import { Composer } from './Composer.tsx'
 import { CopyButton, Text } from './Reply.tsx'
+import { ConnectAccount } from './sections/GoHighLevel.tsx'
 import { ChatMenu, Link } from './Shell.tsx'
-import { go, useStore } from './store.tsx'
+import { go, homeDraft, useAccount, useStore } from './store.tsx'
 import { Button, Chips, Dialog, IconButton } from './ui.tsx'
+import { PickAccount } from './Workspace.tsx'
 
 export const MENTION_ICONS: Record<NonNullable<Mention['kind']> | 'account', LucideIcon> = { account: Building2, contact: User, deal: Handshake, invoice: Receipt }
 
@@ -19,12 +21,15 @@ export function Notices() {
 
 export function Home() {
   const { boot } = useStore()
+  const account = useAccount()
   const first = boot.settings.name.trim().split(/\s+/)[0]
   return (
     <div className="home">
       <h1>{first ? `What's on your mind, ${first}?` : "What's on your mind?"}</h1>
+      {!account && <PickAccount />}
       <Notices />
-      <Composer draftKey="home" />
+      {account?.name && <ConnectAccount id={account.id} name={account.name} />}
+      <Composer key={account?.id} draftKey={homeDraft()} />
       <p className="fine">Ask AI can make mistakes. Check important info.</p>
     </div>
   )
@@ -32,6 +37,7 @@ export function Home() {
 
 export function ChatPage({ id }: { id: string }) {
   const { boot, attempt } = useStore()
+  const account = useAccount()
   const [chat, setChat] = useState<ChatView | null>(null)
   const [activity, setActivity] = useState('')
   const [work, setWork] = useState(false)
@@ -70,6 +76,7 @@ export function ChatPage({ id }: { id: string }) {
 
   if (!summary) return <div className="blank"><h1>This chat no longer exists</h1><Button onClick={() => go({ view: 'home' })}>Start a new chat</Button></div>
   const project = boot.projects.find((item) => item.id === summary.projectId)
+  const place = !account && boot.accounts.find((row) => row.id === summary.accountId)
   const waiting = chat?.status === 'waiting' ? chat.messages.at(-1)?.blocks?.filter((block): block is StepView => block.type === 'step' && block.state === 'waiting') ?? [] : []
   const steps = chat?.messages.flatMap((message) => message.blocks ?? []).filter((block): block is StepView => block.type === 'step') ?? []
   const keyProblem = !!chat?.error?.includes('AI connection')
@@ -78,6 +85,7 @@ export function ChatPage({ id }: { id: string }) {
       <div className="chat">
         <header className="chat-head">
           <h1>{summary.title}</h1>
+          {place && <Link to={{ view: 'home', account: place.id }} className="tag" label={`Works only in ${place.name}`}><Building2 size={14} aria-hidden="true" /><span className="tag-name">{place.name}</span></Link>}
           {project && <Link to={{ view: 'project', id: project.id }} className="tag"><Folder size={14} aria-hidden="true" />{project.name}</Link>}
           <span className="grow" />
           <IconButton label="Work panel (Ctrl+.)" icon={PanelRight} aria-pressed={work} onClick={() => setWork((value) => !value)} />

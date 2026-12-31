@@ -10,7 +10,7 @@ import { Scheduled, TaskPage } from './sections/Scheduled.tsx'
 import { Settings } from './sections/Settings.tsx'
 import { Templates } from './sections/Templates.tsx'
 import { Shell } from './Shell.tsx'
-import { StoreProvider, useRoute, useStore } from './store.tsx'
+import { StoreProvider, useAccount, useRoute, useStore } from './store.tsx'
 
 // The last theme used, so the page does not flash the wrong one while loading.
 document.documentElement.dataset.theme = localStorage.getItem('theme') ?? 'dark'
@@ -23,7 +23,8 @@ function Page() {
   const { boot } = useStore()
   const { view, id = '', section } = useRoute()
   const title = view === 'chat' ? boot.chats.find((chat) => chat.id === id)?.title : TITLES[view]
-  useEffect(() => { document.title = title ? `${title} | Ask AI` : 'Ask AI' }, [title])
+  const place = useAccount()?.name
+  useEffect(() => { document.title = [title, place, 'Ask AI'].filter(Boolean).join(' | ') }, [title, place])
   switch (view) {
     case 'chat': return <ChatPage key={id} id={id} />
     case 'projects': return <Projects />

@@ -56,7 +56,7 @@ const ALLOWED: Record<string, string[]> = {
 const DAY = 86_400_000
 
 export async function fakeGhl() {
-  const state = { sent: [] as GhlSent[], drop: false, full: 0, broken: 0, noScope: '', noWorkflows: false, strictPayments: false }
+  const state = { sent: [] as GhlSent[], drop: false, full: 0, broken: 0, noScope: '', noWorkflows: false, strictPayments: false, pastEnd: false, open: 0, mostOpen: 0 }
   let ids = 0
   const id = (kind: string) => `${kind}StandIn${String(++ids).padStart(4, '0')}`
   const day = (days: number) => new Date(Date.now() + days * DAY).toISOString()
@@ -122,7 +122,14 @@ export async function fakeGhl() {
     const need = (...names: string[]) => { const missing = names.find((name) => body[name] === undefined || body[name] === ''); if (missing) reply(422, { statusCode: 422, message: [`${missing} should not be empty`] }); return !missing }
     const contact = contacts.find((row) => row.id === (parts[0] === 'contacts' ? parts[1] : body.contactId ?? query.contactId))
 
-    if (shape === 'GET /locations/search') { const from = Number(query.skip ?? 0); return reply(200, { locations: locations.slice(from, from + Number(query.limit ?? 10)).map(({ companyId: _, ...row }) => row) }) }
+    if (shape === 'GET /locations/search') {
+      const from = Number(query.skip ?? 0)
+      state.mostOpen = Math.max(state.mostOpen, ++state.open)
+      await new Promise((resolve) => setTimeout(resolve, 4))
+      state.open--
+      if (state.pastEnd && from > locations.length) return reply(422, { statusCode: 422, message: 'skip is too large' })
+      return reply(200, { locations: locations.slice(from, from + Number(query.limit ?? 10)).map(({ companyId: _, ...row }) => row) })
+    }
     if (shape === 'POST /locations/') { if (!need('name', 'companyId')) return; const row = { id: id('loc'), ...body }; locations.push(row); return reply(201, row) }
     if (wide === 'POST /contacts/bulk/tags/update/add' || wide === 'POST /contacts/bulk/tags/update/remove') {
       if (!need('contacts', 'tags', 'locationId')) return

@@ -42,6 +42,15 @@ Open Connectors, press Connect and follow the steps there. There are two kinds o
 - Not done from here: charging a card, refunds, buying phone numbers, moving a client to another plan, changing the steps of an existing workflow, and posts with a picture. Ask AI says where to do those in GoHighLevel.
 - Deleting contacts or deals needs the Builder access level, set per sub-account in Agency admin.
 
+## Work in one sub-account
+
+Ask AI works at two levels. In the agency view it reaches every sub-account you left switched on. In a sub-account it stays in that one: chats, scheduled tasks and the @ picker cannot reach any other, and the app checks that itself for every action, with full access too.
+
+- Pick one with "Working in the whole agency" on the start page, or with Open in Agency admin. The bar at the top always says which one you are in.
+- If the sub-account has no token yet, "Connect it" on its start page asks for the token only.
+- To open it from GoHighLevel, make one Custom Menu Link (agency view, Settings > Custom Menu Links) with the address of your online copy and `/?account={{location.id}}` behind it, on the sub-account sidebar, in a new browser tab. The Connectors page has the link ready to copy.
+- There is one password, and it opens the whole agency. The link does not let clients in by itself, so do not give them the password.
+
 ## Put it online with Railway
 
 The `Dockerfile` has everything Railway needs. In [Railway](https://railway.com):

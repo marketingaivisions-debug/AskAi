@@ -1,6 +1,6 @@
 import { LayoutTemplate } from 'lucide-react'
 import { useState } from 'react'
-import { startWith } from '../store.tsx'
+import { startWith, useAccount } from '../store.tsx'
 import { Chips, Empty, Search } from '../ui.tsx'
 
 type Group = 'contacts' | 'talk' | 'sales' | 'calendar' | 'money' | 'marketing' | 'workflows' | 'saas' | 'users' | 'settings'
@@ -74,6 +74,7 @@ const TEMPLATES: { group: Group; title: string; about: string; prompt: string }[
 ]
 
 export function Templates() {
+  const account = useAccount()
   const [term, setTerm] = useState('')
   const [group, setGroup] = useState<'all' | Group>('all')
   const matches = TEMPLATES.filter((item) => `${item.title} ${item.about}`.toLowerCase().includes(term.toLowerCase()))
@@ -83,7 +84,7 @@ export function Templates() {
       <header className="page-head"><h1>Templates</h1><span className="grow" /><Search label="Search templates" value={term} onChange={setTerm} /></header>
       <Chips label="Category" value={group} onChange={setGroup} options={[{ id: 'all', name: 'All', count: matches.length }, ...(Object.keys(GROUPS) as Group[]).map((id) => ({ id, name: GROUPS[id], count: matches.filter((item) => item.group === id).length }))]} />
       <div className="cards">
-        {list.map((item) => <button key={item.title} type="button" className="card press" onClick={() => startWith(item.prompt)}><h2>{item.title}</h2><p>{item.about}</p><span className="dim small">{GROUPS[item.group]}</span></button>)}
+        {list.map((item) => <button key={item.title} type="button" className="card press" onClick={() => startWith(account?.name ? item.prompt.replaceAll('[sub-account]', account.name) : item.prompt)}><h2>{item.title}</h2><p>{item.about}</p><span className="dim small">{GROUPS[item.group]}</span></button>)}
       </div>
       {!list.length && <Empty icon={LayoutTemplate} title="No templates match"><p>Try another word or category.</p></Empty>}
     </div>

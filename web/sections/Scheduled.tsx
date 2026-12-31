@@ -4,7 +4,7 @@ import { DAY_NAMES, nextRuns, REPEATS, timing } from '../../shared/schedule.ts'
 import type { Repeat, Task, TaskRun } from '../../shared/types.ts'
 import { api } from '../api.ts'
 import { Link } from '../Shell.tsx'
-import { go, useData, useStore } from '../store.tsx'
+import { go, useAccount, useData, useStore } from '../store.tsx'
 import { ago, Badge, Button, Empty, Field, IconButton, MenuItem, Popover, Search, Switch } from '../ui.tsx'
 
 const STARTERS = [
@@ -32,7 +32,10 @@ export function Scheduled() {
   const runNow = useRunNow()
   const { data } = useData<Task[]>('/tasks')
   const [term, setTerm] = useState('')
-  const list = (data ?? []).filter((task) => `${task.title} ${task.description}`.toLowerCase().includes(term.toLowerCase()))
+  const account = useAccount()
+  const mine = (data ?? []).filter((task) => !account || task.accountId === account.id)
+  const placeOf = (task: Task) => (!account && task.accountId ? `${boot.accounts.find((row) => row.id === task.accountId)?.name ?? 'A sub-account that is not open now'}. ` : '')
+  const list = mine.filter((task) => `${task.title} ${task.description}`.toLowerCase().includes(term.toLowerCase()))
   const isNew = (task: Task) => boot.chats.some((chat) => chat.id === task.lastChatId && chat.unread)
   return (
     <div className="page">
@@ -41,7 +44,7 @@ export function Scheduled() {
       {list.length > 0 && <div className="table-list">
         {list.map((task) => (
           <div key={task.id} className="row-wrap">
-            <Link to={{ view: 'task', id: task.id }} className="row tall"><CalendarClock size={18} aria-hidden="true" /><span className="row-text">{task.title}<small>{timing(task)}{!task.paused && task.nextAt ? `. Next: ${whenIs(task.nextAt)}` : ''}{task.lastRunAt ? `. Last run ${ago(task.lastRunAt).toLowerCase()}` : ''}</small></span>{isNew(task) && <Badge kind="ok">New result</Badge>}{task.paused && <Badge>Paused</Badge>}</Link>
+            <Link to={{ view: 'task', id: task.id }} className="row tall"><CalendarClock size={18} aria-hidden="true" /><span className="row-text">{task.title}<small>{placeOf(task)}{timing(task)}{!task.paused && task.nextAt ? `. Next: ${whenIs(task.nextAt)}` : ''}{task.lastRunAt ? `. Last run ${ago(task.lastRunAt).toLowerCase()}` : ''}</small></span>{isNew(task) && <Badge kind="ok">New result</Badge>}{task.paused && <Badge>Paused</Badge>}</Link>
             <Button icon={Play} onClick={() => void runNow(task.id)}>Run now</Button>
             <Popover label="Task actions" align="end" button={(props) => <IconButton label={`Actions for ${task.title}`} icon={Ellipsis} size={16} {...props} />}>
               {(close) => <>
@@ -58,7 +61,7 @@ export function Scheduled() {
         ))}
       </div>}
       {data && term && !list.length && <Empty icon={CalendarClock} title={`No tasks match "${term}"`} />}
-      {!term && <section><h2>{data?.length ? 'Ideas' : 'Start with one of these'}</h2><div className="cards">
+      {!term && <section><h2>{mine.length ? 'Ideas' : 'Start with one of these'}</h2><div className="cards">
         {STARTERS.map((item, index) => <button key={item.title} type="button" className="card press" onClick={() => go({ view: 'task', id: 'new', section: String(index) })}><h2>{item.title}</h2><p>{item.description}</p><span className="dim small">{timing(planOf(item))}</span></button>)}
       </div></section>}
     </div>
@@ -75,6 +78,8 @@ export function TaskPage({ id, starter }: { id: string; starter?: string }) {
 }
 function TaskForm({ task, start }: { task?: Task; start?: (typeof STARTERS)[number] }) {
   const { boot, attempt } = useStore()
+  const account = useAccount()
+  const only = task ? task.accountId : account?.id ?? null
   const runNow = useRunNow()
   const [form, setForm] = useState(() => ({
     title: task?.title ?? start?.title ?? '', description: task?.description ?? start?.description ?? '', prompt: task?.prompt ?? start?.prompt ?? '',
@@ -85,7 +90,7 @@ function TaskForm({ task, start }: { task?: Task; start?: (typeof STARTERS)[numb
   const missing = !form.time || (form.repeat === 'custom' && !form.days.length) || (form.repeat === 'once' && !form.date)
   const runs = !missing ? nextRuns({ ...form, createdAt: task?.createdAt }, 4) : []
   const save = () => attempt(async () => {
-    await (task ? api('PATCH', `/tasks/${task.id}`, form) : api('POST', '/tasks', form))
+    await (task ? api('PATCH', `/tasks/${task.id}`, form) : api('POST', '/tasks', { ...form, accountId: only }))
     go({ view: 'scheduled' })
   }, task ? 'Task saved' : 'Task created')
   return (
@@ -110,7 +115,7 @@ function TaskForm({ task, start }: { task?: Task; start?: (typeof STARTERS)[numb
           {planned && <div><span className="field-label">Next times</span>{runs.length ? <ul className="plain">{runs.map((run) => <li key={run.getTime()}>{whenIs(run)}</li>)}</ul> : <p className="dim">{missing ? form.repeat === 'custom' ? 'Pick at least one day.' : 'Pick a date and time.' : form.repeat === 'once' ? 'That time has already passed.' : 'No times left before the end date.'}</p>}</div>}
           {!planned && <p className="dim">It only runs when you press Run now.</p>}
           <div className="line"><span>Tell me if a run fails</span><Switch label="Tell me if a run fails" checked={form.notify} onChange={(notify) => set({ notify })} /></div>
-          <p className="dim small">Runs as {boot.settings.name.trim() || 'you'}, with the access levels set in Agency admin.</p>
+          <p className="dim small">Works in {only ? `${boot.accounts.find((row) => row.id === only)?.name ?? 'one sub-account'} only` : 'the whole agency'}. Runs as {boot.settings.name.trim() || 'you'}, with the access levels set in Agency admin.</p>
         </div>
       </div>
     </form>

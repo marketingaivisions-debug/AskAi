@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ApprovalMode, ChatStatus, FileInfo, Mention, Skill } from '../shared/types.ts'
 import { api } from './api.ts'
 import { MENTION_ICONS } from './Chat.tsx'
-import { draft, go, useStore } from './store.tsx'
+import { draft, go, useAccount, useStore } from './store.tsx'
 import { Button, IconButton, MenuItem, Popover, Switch } from './ui.tsx'
 
 export const MODES: Record<ApprovalMode, { name: string; note: string; icon: LucideIcon }> = {
@@ -37,6 +37,10 @@ const SpeechKind = (window as unknown as Record<string, (new () => Speech) | und
 
 export function Composer({ chatId, status = 'idle', approval, projectId, draftKey }: { chatId?: string; status?: ChatStatus; approval?: ApprovalMode; projectId?: string; draftKey: string }) {
   const { boot, refresh, attempt, canAsk, toast } = useStore()
+  const account = useAccount()
+  // A chat stays in the sub-account it was started in, wherever it is read.
+  const only = chatId ? boot.chats.find((chat) => chat.id === chatId)?.accountId ?? null : account?.id ?? null
+  const accounts = only ? [] : boot.accounts
   const [text, setTextState] = useState(() => draft.get(draftKey))
   const [caret, setCaret] = useState(0)
   const [files, setFiles] = useState<FileInfo[]>([])
@@ -85,13 +89,13 @@ export function Composer({ chatId, status = 'idle', approval, projectId, draftKe
   useEffect(() => {
     if (!term) return
     let late = false
-    const wait = setTimeout(() => void api<Mention[]>('GET', `/mentions?q=${encodeURIComponent(term)}`).then((list) => { if (!late) setRecords({ term, list }) }, () => {}), 180)
+    const wait = setTimeout(() => void api<Mention[]>('GET', `/mentions?${new URLSearchParams({ q: term, ...(only && { account: only }) })}`).then((list) => { if (!late) setRecords({ term, list }) }, () => {}), 180)
     return () => { late = true; clearTimeout(wait) }
-  }, [term])
+  }, [term, only])
   // Until the next answer arrives, the last one is narrowed down, so the list does not flicker.
   const people = term && term.startsWith(records.term) ? records.list.filter((item) => item.name.toLowerCase().includes(term)) : []
   const options = !found || found.start === closedAt ? []
-    : found.sign === '@' ? [...boot.accounts.filter((account) => account.name.toLowerCase().includes(found.query)).slice(0, people.length ? 4 : 8), ...people]
+    : found.sign === '@' ? [...accounts.filter((row) => row.name.toLowerCase().includes(found.query)).slice(0, people.length ? 4 : 8), ...people]
       : boot.skills.filter((skill) => skill.active && !skills.some((item) => item.id === skill.id) && skill.name.toLowerCase().includes(found.query)).slice(0, 8)
   const at = Math.min(active, Math.max(0, options.length - 1))
   const pick = (option: Mention | Skill) => {
@@ -131,11 +135,11 @@ export function Composer({ chatId, status = 'idle', approval, projectId, draftKe
     // Leaving the page keeps the text but not attachments, so with those it stays here.
     if (!canAsk(files.length > 0 || skills.length > 0)) return
     setBusy(true)
-    const message = { text: text.trim(), fileIds: files.map((file) => file.id), skillIds: skills.map((skill) => skill.id), mentions: mentionsIn(text, [...picked, ...boot.accounts.filter((account) => !picked.some((item) => item.name === account.name))]) }
+    const message = { text: text.trim(), fileIds: files.map((file) => file.id), skillIds: skills.map((skill) => skill.id), mentions: mentionsIn(text, [...picked, ...accounts.filter((row) => !picked.some((item) => item.name === row.name))]) }
     // The text is only cleared once it has been accepted, so a failure never loses it.
     const sent = await attempt(async () => {
       if (chatId) return void (await api('POST', `/chats/${chatId}/messages`, message))
-      const { id } = await api<{ id: string }>('POST', '/chats', { ...message, approval: mode, projectId })
+      const { id } = await api<{ id: string }>('POST', '/chats', { ...message, approval: mode, projectId, accountId: only })
       draft.set(draftKey, '')
       await refresh()
       go({ view: 'chat', id })
@@ -202,7 +206,7 @@ export function Composer({ chatId, status = 'idle', approval, projectId, draftKe
             {uploading > 0 && <span className="tag"><LoaderCircle size={14} className="spin" aria-hidden="true" />Adding file</span>}
           </div>
         )}
-        <textarea ref={box} rows={2} value={text} readOnly={busy} aria-label="Message Ask AI" placeholder={status === 'waiting' ? 'Say what to change, or ask for something else instead' : 'Ask anything, or type @ to bring in a client, contact, deal or invoice'}
+        <textarea ref={box} rows={2} value={text} readOnly={busy} aria-label="Message Ask AI" placeholder={status === 'waiting' ? 'Say what to change, or ask for something else instead' : only ? 'Ask anything about this sub-account, or type @ to bring in a contact, deal or invoice' : 'Ask anything, or type @ to bring in a client, contact, deal or invoice'}
           role="combobox" aria-expanded={options.length > 0} aria-controls="picker" aria-activedescendant={options.length ? `pick-${at}` : undefined}
           onChange={(event) => { setText(event.target.value); setCaret(event.target.selectionStart); setActive(0); if (closedAt >= event.target.value.length) setClosedAt(-1) }}
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}

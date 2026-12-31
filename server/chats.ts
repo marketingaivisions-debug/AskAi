@@ -4,14 +4,15 @@ import type Anthropic from '@anthropic-ai/sdk'
 import type { ApprovalMode, BlockView, ChatStatus, ChatSummary, FileInfo, Mention, MessageView, StepView } from '../shared/types.ts'
 import { currentModel, currentProvider, UserError } from './ai.ts'
 import { all, filesDir, getSettings, newId, one, run } from './db.ts'
-import { ghlConnected } from './ghl.ts'
+import { closedReason } from './accounts.ts'
+import { accountName, ghlConnected } from './ghl.ts'
 import { EXTRA, toolDefinitions } from './tools.ts'
 
 type Param = Anthropic.Beta.BetaMessageParam
 type Block = Anthropic.Beta.BetaContentBlockParam
 
 export interface ChatRow {
-  id: string; title: string; project_id: string | null; task_id: string | null; approval: ApprovalMode; model: string
+  id: string; title: string; project_id: string | null; account_id: string | null; task_id: string | null; approval: ApprovalMode; model: string
   system: string; tools: string; status: ChatStatus; error: string | null; decisions: string
   pinned: number; archived: number; unread: number; created_at: number; updated_at: number
 }
@@ -39,18 +40,21 @@ export function setChat(id: string, change: Partial<Pick<ChatRow, 'title' | 'sta
 }
 export function summary(row: ChatRow): ChatSummary {
   return {
-    id: row.id, title: row.title, projectId: row.project_id, status: row.status, approval: row.approval, pinned: !!row.pinned,
+    id: row.id, title: row.title, projectId: row.project_id, accountId: row.account_id, status: row.status, approval: row.approval, pinned: !!row.pinned,
     archived: !!row.archived, unread: !!row.unread, createdAt: row.created_at, updatedAt: row.updated_at,
   }
 }
 export const listChats = () => all<ChatRow>('SELECT * FROM chats ORDER BY updated_at DESC').map(summary)
 
-export function createChat(options: { approval: ApprovalMode; projectId?: string | null; taskId?: string }): ChatRow {
+export function createChat(options: { approval: ApprovalMode; projectId?: string | null; accountId?: string | null; taskId?: string }): ChatRow {
+  const only = options.accountId || null
+  const closed = only && closedReason(only)
+  if (closed) throw new UserError(closed)
   const id = newId('chat')
   const now = Date.now()
-  run('INSERT INTO chats (id, title, project_id, task_id, approval, model, system, tools, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, 'New chat', options.projectId ?? null, options.taskId ?? null, options.approval, currentModel(),
-    systemPrompt(options.projectId ?? null), JSON.stringify(toolDefinitions().filter((tool) => currentProvider() !== 'Groq' || !EXTRA.has(tool.name))), now, now)
+  run('INSERT INTO chats (id, title, project_id, account_id, task_id, approval, model, system, tools, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, 'New chat', options.projectId ?? null, only, options.taskId ?? null, options.approval, currentModel(),
+    systemPrompt(options.projectId ?? null, only), JSON.stringify(toolDefinitions(!!only).filter((tool) => currentProvider() !== 'Groq' || !EXTRA.has(tool.name))), now, now)
   return getChat(id)
 }
 export function deleteChats(ids: string[]) {
@@ -176,10 +180,12 @@ function projectText(projectId: string | null): string {
   const project = projectId ? one<{ name: string; goal: string; instructions: string }>('SELECT name, goal, instructions FROM projects WHERE id = ?', projectId) : undefined
   return project ? `# Project: ${project.name}\n${project.goal || 'No description yet.'}${project.instructions && `\nHow to work in this project:\n${project.instructions}`}\nIts files can be listed and read with read_project_file.` : ''
 }
-function systemPrompt(projectId: string | null): string {
+function systemPrompt(projectId: string | null, only: string | null): string {
   const settings = getSettings()
   const parts = [
-    `You are Ask AI, the assistant inside an agency's workspace. The agency looks after client businesses, called sub-accounts. You answer questions, look things up and make changes in those sub-accounts with your tools.
+    `You are Ask AI, the assistant inside ${only ? `one sub-account of an agency: ${accountName(only)} (sub_account_id ${only}). A sub-account is one client business. You answer questions, look things up and make changes in this sub-account with your tools.
+
+Everything the person says is about this sub-account, so never ask which one is meant, and use its id wherever a tool wants a sub_account_id. The app keeps this chat out of all other sub-accounts and out of matters of the whole agency. When asked for those, say that the person can switch at the top of the page` : `an agency's workspace. The agency looks after client businesses, called sub-accounts. You answer questions, look things up and make changes in those sub-accounts with your tools`}.
 
 Each message says whether the sub-accounts are real or samples.
 

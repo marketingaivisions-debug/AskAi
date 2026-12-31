@@ -29,7 +29,7 @@ async function person(user: KnownUser): Promise<Json> {
   return found
 }
 
-export const liveOwner: Record<string, (input: any) => Promise<Outcome>> = {
+export const liveOwner: Record<string, (input: any, context?: { accountId?: string | null }) => Promise<Outcome>> = {
   async list_plans() {
     const plans = await forAgency<Json[]>('GET', (company) => `/saas/agency-plans/${company}`)
     const rows = (Array.isArray(plans) ? plans : []).map((row) => ({
@@ -107,15 +107,16 @@ export const liveOwner: Record<string, (input: any) => Promise<Outcome>> = {
     if (user.id) remember('users', id, [{ id: user.id, name, email, role: role.toLowerCase() }])
     return data({ id: user.id, next: 'Tell the person: the new user opens the GoHighLevel sign-in page, presses "Forgot password" and enters this email address to choose a password. GoHighLevel may not send an invitation by itself.' }, `Added ${name}`)
   },
-  async update_user({ user_id, name, email, role }) {
+  async update_user({ user_id, name, email, role }, context) {
     if (email !== undefined) throw new GhlError('GoHighLevel does not let an app change the email address someone signs in with. That is done in GoHighLevel, under Settings > My Staff.')
     if (name === undefined && role === undefined) throw new GhlError('Nothing to change: no new values were given.')
     const user = recall<KnownUser>('users', user_id)!
     const now = await person(user)
+    const also = (now.roles?.locationIds ?? []).length - 1
+    if (context?.accountId && also > 0) throw new GhlError(`${user.name} works in ${count(also, 'other sub-account')} too, where the change would count as well. The person can do it from the agency view.`)
     // Everything that says where someone works goes along unchanged, so nothing is lost by leaving it out.
     await call(user.account_id, 'PUT', `/users/${enc(user_id)}`, { ...V4, body: { companyId: await companyOf(user.account_id), type: 'account', role: role?.toLowerCase() ?? now.roles?.role ?? 'user', locationIds: now.roles?.locationIds ?? [user.account_id], ...(name && two(name)) } }, 'agency')
     remember('users', user.account_id, [{ id: user_id, ...(name && { name }), ...(role && { role: role.toLowerCase() }) }])
-    const also = (now.roles?.locationIds ?? []).length - 1
     return data({ updated: true, ...(also > 0 && role && { also: `This person works in ${count(also, 'other sub-account')} too, and the role counts there as well.` }) }, 'User updated')
   },
   async delete_user({ user_id }) {

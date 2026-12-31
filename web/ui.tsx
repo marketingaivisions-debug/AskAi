@@ -33,6 +33,36 @@ export function Search({ value, onChange, label }: { value: string; onChange: (v
     </div>
   )
 }
+/** A box to type in with a list of matches below, for the keyboard and the mouse. */
+export interface Option { id: string; name: string; note?: string; icon: LucideIcon; pick: () => void }
+export function Finder({ title, term, onTerm, options, nothing, close }: { title: string; term: string; onTerm: (term: string) => void; options: Option[]; nothing?: string; close: () => void }) {
+  const [at, setAt] = useState(0)
+  const active = Math.max(0, Math.min(at, options.length - 1))
+  // In braces: scrollIntoView can answer with a promise, which React would take for a clean-up function.
+  useEffect(() => { document.getElementById(`find-${active}`)?.scrollIntoView({ block: 'nearest' }) }, [active])
+  return (
+    <Dialog title={title} onClose={close} bare>
+      <div className="finder">
+        <div className="finder-input"><SearchIcon size={18} aria-hidden="true" />
+          <input autoFocus value={term} placeholder={title} aria-label={title} role="combobox" aria-expanded="true" aria-controls="finder-list" aria-activedescendant={`find-${active}`}
+            onChange={(event) => { onTerm(event.target.value); setAt(0) }}
+            onKeyDown={(event) => {
+              if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && options.length) { event.preventDefault(); setAt((active + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length) }
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (options[active]) { close(); options[active].pick() } }
+            }} />
+        </div>
+        <div id="finder-list" role="listbox" aria-label="Results">
+          {options.map(({ id, name, note, icon: Icon, pick }, index) => (
+            <button key={id} id={`find-${index}`} type="button" role="option" tabIndex={-1} aria-selected={index === active} className="row" onPointerMove={() => setAt(index)} onClick={() => { close(); pick() }}>
+              <Icon size={16} aria-hidden="true" /><span className="row-text">{name}</span>{note && <span className="dim small">{note}</span>}
+            </button>
+          ))}
+          {nothing && <p className="dim pad">{nothing}</p>}
+        </div>
+      </div>
+    </Dialog>
+  )
+}
 export function Chips<T extends string>({ options, value, onChange, label }: { options: readonly { id: T; name: string; count?: number }[]; value: T; onChange: (value: T) => void; label: string }) {
   return (
     <div className="chips" role="group" aria-label={label}>

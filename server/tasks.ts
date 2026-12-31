@@ -4,9 +4,9 @@ import type { Repeat, Task, TaskRun } from '../shared/types.ts'
 import { all, newId, one, run } from './db.ts'
 import { UserError } from './ai.ts'
 
-interface Row { id: string; title: string; description: string; prompt: string; repeat: Repeat; time: string; days: string; date: string; end_date: string; paused: number; notify: number; last_run_at: number | null; last_chat_id: string | null; next_at: number | null; created_at: number }
+interface Row { id: string; title: string; description: string; prompt: string; repeat: Repeat; time: string; days: string; date: string; end_date: string; account_id: string | null; paused: number; notify: number; last_run_at: number | null; last_chat_id: string | null; next_at: number | null; created_at: number }
 const view = (row: Row): Task => ({
-  id: row.id, title: row.title, description: row.description, prompt: row.prompt, repeat: row.repeat, time: row.time, days: JSON.parse(row.days) as number[], date: row.date, endDate: row.end_date,
+  id: row.id, accountId: row.account_id, title: row.title, description: row.description, prompt: row.prompt, repeat: row.repeat, time: row.time, days: JSON.parse(row.days) as number[], date: row.date, endDate: row.end_date,
   paused: !!row.paused, notify: !!row.notify, lastRunAt: row.last_run_at, lastChatId: row.last_chat_id, nextAt: row.next_at, createdAt: row.created_at,
 })
 export const listTasks = () => all<Row>('SELECT * FROM tasks ORDER BY created_at DESC').map(view)
@@ -18,11 +18,11 @@ export function getTask(id: string): Task {
 export const nextTime = (plan: Plan, from = new Date()) => nextRuns(plan, 1, from)[0]?.getTime() ?? null
 
 export type TaskFields = Pick<Task, 'title' | 'description' | 'prompt' | 'repeat' | 'time' | 'days' | 'date' | 'endDate' | 'notify'>
-export function createTask(fields: TaskFields): Task {
+export function createTask(fields: TaskFields & { accountId?: string | null }): Task {
   const id = newId('tsk')
   const now = Date.now()
-  run('INSERT INTO tasks (id, title, description, prompt, repeat, time, days, date, end_date, notify, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    id, fields.title, fields.description, fields.prompt, fields.repeat, fields.time, JSON.stringify(fields.days), fields.date, fields.endDate, Number(fields.notify), nextTime({ ...fields, createdAt: now }), now)
+  run('INSERT INTO tasks (id, title, description, prompt, repeat, time, days, date, end_date, notify, next_at, created_at, account_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    id, fields.title, fields.description, fields.prompt, fields.repeat, fields.time, JSON.stringify(fields.days), fields.date, fields.endDate, Number(fields.notify), nextTime({ ...fields, createdAt: now }), now, fields.accountId || null)
   return getTask(id)
 }
 export function updateTask(id: string, changes: Partial<TaskFields & { paused: boolean }>): Task {

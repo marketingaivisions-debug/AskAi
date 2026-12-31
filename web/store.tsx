@@ -6,21 +6,27 @@ import { SignIn } from './SignIn.tsx'
 import { Button, Dialog, Field } from './ui.tsx'
 
 // ---- Address: /?view=projects, /?view=chat&id=..., /?view=settings&section=memory
-export interface Route { view: string; id?: string; section?: string }
+// With account=... the page works in that one sub-account. It is part of the address, so each tab keeps its own and a link can open it.
+export interface Route { view: string; id?: string; section?: string; account?: string }
+const accountNow = () => new URLSearchParams(location.search).get('account') ?? ''
 const subscribe = (listener: () => void) => {
   window.addEventListener('popstate', listener)
   return () => window.removeEventListener('popstate', listener)
 }
-export const href = (route: Route) => (route.view === 'home' ? '/' : `/?${new URLSearchParams(Object.entries(route).filter((entry): entry is [string, string] => !!entry[1]))}`)
-export function go(route: Route) {
-  if (href(route) !== location.pathname + location.search) history.pushState(null, '', href(route))
+/** Stays in the same sub-account, unless the route names another one, or '' for the whole agency. */
+export function href({ view, id, section, account = accountNow() }: Route) {
+  const params = new URLSearchParams(Object.entries({ view: view === 'home' ? '' : view, id, section, account }).filter((entry): entry is [string, string] => !!entry[1]))
+  return params.size ? `/?${params}` : '/'
+}
+export function go(route: Route, instead = false) {
+  if (href(route) !== location.pathname + location.search) history[instead ? 'replaceState' : 'pushState'](null, '', href(route))
   window.dispatchEvent(new PopStateEvent('popstate'))
 }
 export function useRoute(): Route {
   const search = useSyncExternalStore(subscribe, () => location.search)
   return useMemo(() => {
     const params = new URLSearchParams(search)
-    return { view: params.get('view') ?? 'home', id: params.get('id') ?? undefined, section: params.get('section') ?? undefined }
+    return { view: params.get('view') ?? 'home', id: params.get('id') ?? undefined, section: params.get('section') ?? undefined, account: params.get('account') || undefined }
   }, [search])
 }
 
@@ -46,6 +52,13 @@ export function useStore(): Store {
   const store = useContext(Context)
   if (!store) throw new Error('useStore needs the StoreProvider')
   return store
+}
+
+/** The sub-account this page works in, or null for the whole agency. It has no name when it cannot be opened. */
+export function useAccount(): { id: string; name?: string } | null {
+  const { boot } = useStore()
+  const { account } = useRoute()
+  return account ? { id: account, name: boot.accounts.find((row) => row.id === account)?.name } : null
 }
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -172,8 +185,10 @@ export const draft = {
   get: (key: string) => sessionStorage.getItem(`draft:${key}`) ?? '',
   set: (key: string, text: string) => (text ? sessionStorage.setItem(`draft:${key}`, text) : sessionStorage.removeItem(`draft:${key}`)),
 }
+/** Each sub-account has a message box of its own, so words for one client never end up with another. */
+export const homeDraft = () => (accountNow() ? `home:${accountNow()}` : 'home')
 /** Opens a new chat with the message box already filled in. */
 export function startWith(prompt: string) {
-  draft.set('home', prompt)
+  draft.set(homeDraft(), prompt)
   go({ view: 'home' })
 }

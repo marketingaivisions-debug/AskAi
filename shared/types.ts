@@ -62,6 +62,8 @@ export interface ChatSummary {
   id: string
   title: string
   projectId: string | null
+  /** The one sub-account this chat works in, or null for the whole agency. */
+  accountId: string | null
   status: ChatStatus
   approval: ApprovalMode
   pinned: boolean
@@ -107,6 +109,8 @@ export interface Memory { id: string; text: string; createdAt: number }
 export type Repeat = 'manual' | 'once' | 'hourly' | 'daily' | 'weekdays' | 'weekly' | 'custom'
 export interface Task {
   id: string
+  /** The one sub-account it works in, or null for the whole agency. */
+  accountId: string | null
   title: string
   description: string
   prompt: string

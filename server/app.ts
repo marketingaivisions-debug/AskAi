@@ -5,13 +5,14 @@ import { bodyLimit } from 'hono/body-limit'
 import { streamSSE } from 'hono/streaming'
 import { z } from 'zod'
 import { AREAS, type Boot, type Memory, type Notice, type Project, type Skill } from '../shared/types.ts'
-import { archiveLevel, changeAccounts, listAccounts, listHistory, listLevels, saveLevel } from './accounts.ts'
+import { archiveLevel, changeAccounts, closedReason, listAccounts, listHistory, listLevels, saveLevel } from './accounts.ts'
 import { appChanged, chatView, decide, retry, sendMessage, settled, startChat, stop, watchApp, watchChat } from './agent.ts'
 import { deleteChats, deleteFile, getChat, getFile, listAssets, listChats, listProjectFiles, setChat } from './chats.ts'
 import { aiStatus, explain, getUsage, listModels, saveKey, UserError } from './ai.ts'
 import { all, filesDir, getSettings, newId, one, run, saveSettings } from './db.ts'
 import { removeKey } from './keys.ts'
 import { connectGhl, ghlStatus, removeGhl } from './ghl.ts'
+import { refreshAccounts } from './live.ts'
 import { findMentions } from './mentions.ts'
 import { readDocx } from './office.ts'
 import { startTask } from './scheduler.ts'
@@ -149,8 +150,8 @@ const outgoing = z.object({
   mentions: z.array(z.object({ id: z.string().max(100), name: z.string().max(300), kind: z.enum(['contact', 'deal', 'invoice']).optional(), where: z.string().max(300).optional() })).max(20).optional(), skillIds: z.array(z.string()).optional(),
 })
 app.post('/api/chats', async (c) => {
-  const input = await body(c, outgoing.extend({ approval, projectId: z.string().nullish() }))
-  return c.json({ id: startChat(input, { approval: input.approval, projectId: input.projectId }) })
+  const input = await body(c, outgoing.extend({ approval, projectId: z.string().nullish(), accountId: z.string().max(100).nullish() }))
+  return c.json({ id: startChat(input, { approval: input.approval, projectId: input.projectId, accountId: input.accountId }) })
 })
 app.get('/api/chats/:id', (c) => c.json(chatView(c.req.param('id'))))
 app.patch('/api/chats/:id', async (c) => {
@@ -194,7 +195,16 @@ app.post('/api/chats/:id/stop', (c) => {
   stop(c.req.param('id'))
   return c.json({ ok: true })
 })
-app.get('/api/mentions', async (c) => c.json(await findMentions((c.req.query('q') ?? '').slice(0, 60))))
+app.get('/api/mentions', async (c) => c.json(await findMentions((c.req.query('q') ?? '').slice(0, 60), c.req.query('account'))))
+// A link in GoHighLevel can open a sub-account that was made a moment ago, so the list is read again before saying no.
+app.get('/api/workspace', async (c) => {
+  const id = (c.req.query('id') ?? '').slice(0, 100)
+  if (closedReason(id)) {
+    await refreshAccounts()
+    appChanged()
+  }
+  return c.json({ problem: closedReason(id) })
+})
 app.get('/api/search', (c) => {
   const term = (c.req.query('q') ?? '').trim().toLowerCase()
   if (!term) return c.json([])
@@ -343,8 +353,10 @@ function checkPlan(task: TaskFields & { createdAt?: number }) {
 app.get('/api/tasks', (c) => c.json(listTasks()))
 app.get('/api/tasks/:id/runs', (c) => c.json(listRuns(c.req.param('id'))))
 app.post('/api/tasks', async (c) => {
-  const input = await body(c, taskSchema.extend({ days: taskSchema.shape.days.default([]), date: taskSchema.shape.date.default('') }))
+  const input = await body(c, taskSchema.extend({ days: taskSchema.shape.days.default([]), date: taskSchema.shape.date.default(''), accountId: z.string().max(100).nullish() }))
   checkPlan(input)
+  const closed = input.accountId && closedReason(input.accountId)
+  if (closed) throw new UserError(closed)
   createTask(input)
   return ok(c)
 })

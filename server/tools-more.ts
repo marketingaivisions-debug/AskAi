@@ -337,9 +337,9 @@ export const moreTools: Tool[] = ([
       const plan = planOf(i)
       return [['When', timing(plan)], ['First time', nextRuns(plan, 1)[0]?.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' })], ['Ends', i.end_date], ['What it does', i.prompt]]
     },
-    run: (i, { chatId }) => {
+    run: (i, { chatId, accountId }) => {
       if (one('SELECT id FROM chats WHERE id = ? AND task_id IS NOT NULL', chatId)) throw new NotFound('A scheduled task cannot schedule other tasks. Suggest it to the person instead.')
-      const task = createTask({ title: i.title, description: '', prompt: i.prompt, notify: true, ...planOf(i) })
+      const task = createTask({ title: i.title, description: '', prompt: i.prompt, notify: true, accountId, ...planOf(i) })
       return data({ saved: true, next: task.nextAt && when(task.nextAt), where: 'The person can change or pause it on the Scheduled page. It only starts while this app is running.' }, timing(planOf(i)))
     },
   }),

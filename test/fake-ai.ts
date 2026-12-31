@@ -22,7 +22,8 @@ export async function fakeAi(options: { answer?: (sent: Sent) => Reply; pause?: 
       if (calls.some((id) => !answers.includes(id))) return 'tool_use ids were found without tool_result blocks immediately after'
       if (message.content.some((block) => block.source?.type === 'local')) return 'unknown source type'
     }
-    if (previous && previous.messages[0] && JSON.stringify(previous.messages[0]) === JSON.stringify(sent.messages[0])) {
+    // A chat without a reply in it is new, even when it starts with the same words as another.
+    if (previous && sent.messages.length > 1 && previous.messages[0] && JSON.stringify(previous.messages[0]) === JSON.stringify(sent.messages[0])) {
       const start = JSON.stringify([previous.system, previous.tools, previous.messages])
       if (JSON.stringify([sent.system, sent.tools, sent.messages.slice(0, previous.messages.length)]) !== start) return 'thinking blocks: an earlier part of the conversation was edited'
     }

@@ -10,11 +10,11 @@ const KINDS: { kind: NonNullable<Mention['kind']>; area: Area & keyof typeof ARE
   { kind: 'deal', area: 'opportunities', sample: 'SELECT id, title AS name, account_id FROM opportunities', ref: `SELECT id, json_extract(info, '$.title') AS name, account_id FROM refs WHERE kind = 'opportunities'` },
   { kind: 'invoice', area: 'invoices', sample: `SELECT i.id, i.description || ', ' || c.name AS name, i.account_id FROM invoices i JOIN contacts c ON c.id = i.contact_id`, ref: `SELECT id, json_extract(info, '$.name') AS name, account_id FROM refs WHERE kind = 'invoices'` },
 ]
-export async function findMentions(text: string): Promise<Mention[]> {
+export async function findMentions(text: string, only = ''): Promise<Mention[]> {
   const term = text.trim().toLowerCase()
   if (term.length < 2) return []
   const real = ghlConnected()
-  const accounts = new Map(listAccounts().filter((row) => row.askAi).map((row) => [row.id, row.name]))
+  const accounts = new Map(listAccounts().filter((row) => row.askAi && (!only || row.id === only)).map((row) => [row.id, row.name]))
   const open = (account: string, area: Area) => accounts.has(account) && !accessProblem(account, area, 'view')
   if (real && accounts.size <= 5) {
     // People the app has not met yet. With many sub-accounts this would take too long, so there only known people show up.

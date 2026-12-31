@@ -5,8 +5,9 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatSummary, Task } from '../shared/types.ts'
 import { api, connect } from './api.ts'
-import { go, href, useData, useRoute, useStore, type Route } from './store.tsx'
-import { ago, Button, Chips, Dialog, IconButton, Logo, MenuItem, Popover } from './ui.tsx'
+import { go, href, useAccount, useData, useRoute, useStore, type Route } from './store.tsx'
+import { ago, Button, Chips, Dialog, Finder, IconButton, Logo, MenuItem, Popover, type Option } from './ui.tsx'
+import { ClosedAccount, WorkBar } from './Workspace.tsx'
 import { ADMIN_SECTIONS } from './sections/Admin.tsx'
 import { SETTINGS_SECTIONS } from './sections/Settings.tsx'
 
@@ -48,6 +49,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const [searching, setSearching] = useState(false)
   const unread = boot.notices.filter((notice) => !notice.read).length
   const chatId = route.view === 'chat' ? route.id : undefined
+  const account = useAccount()
+  // A notification or an old link can open a chat of another sub-account. The page then moves there, so the bar at the top never names the wrong client.
+  const home = boot.chats.find((chat) => chat.id === chatId)
+  const elsewhere = !!account && !!home && home.accountId !== account.id
+  useEffect(() => { if (elsewhere) go({ ...route, account: home!.accountId ?? '' }, true) }, [elsewhere, home, route])
   const canOpen = HAS_SIDEBAR.has(route.view)
   const toggle = (value: boolean) => {
     setOpen(value)
@@ -100,13 +106,14 @@ export function Shell({ children }: { children: ReactNode }) {
         <button type="button" className="rail-button" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} title="Notifications" aria-pressed={inbox} onClick={() => setInbox((value) => !value)}>
           <Bell size={18} aria-hidden="true" />{unread > 0 && <span className="dot" />}
         </button>
-        {railLink('admin', 'Agency admin', Building2, !inbox && route.view === 'admin')}
+        {!account && railLink('admin', 'Agency admin', Building2, !inbox && route.view === 'admin')}
         {railLink('settings', 'Settings', UserRound, !inbox && route.view === 'settings', boot.settings.name.trim() ? <span className="avatar">{initials(boot.settings.name)}</span> : undefined)}
       </nav>
       {side && <><aside className="side">{side}</aside><div className="scrim" onClick={() => (inbox ? setInbox(false) : setOpen(false))} /></>}
       <main className="main">
         {!online && <div className="banner" role="alert">Ask AI cannot be reached, so nothing can be saved or sent. This page reconnects by itself once it is running.</div>}
-        {children}
+        <WorkBar />
+        {account && !account.name && !home && !['settings', 'connectors', 'admin'].includes(route.view) ? <ClosedAccount id={account.id} /> : children}
       </main>
       {searching && <SearchDialog close={() => setSearching(false)} />}
     </div>
@@ -140,7 +147,7 @@ function Sidebar({ route, collapse, search }: { route: Route; collapse: () => vo
         {!active.length && <SideEmpty title="No active skills">Switch a skill on and Ask AI can use it in any chat.</SideEmpty>}
       </div></>
     }
-    case 'connectors': return <>{head('Connected apps')}{boot.ghl.connected ? <SideEmpty title="GoHighLevel">{boot.ghl.total} real {boot.ghl.total === 1 ? 'sub-account' : 'sub-accounts'}</SideEmpty> : <SideEmpty title="Nothing connected">Connect GoHighLevel to work in your real sub-accounts.</SideEmpty>}</>
+    case 'connectors': return <>{head('Connected apps')}{boot.ghl.connected ? <SideEmpty title="GoHighLevel">{boot.ghl.total.toLocaleString('en-US')} real {boot.ghl.total === 1 ? 'sub-account' : 'sub-accounts'}</SideEmpty> : <SideEmpty title="Nothing connected">Connect GoHighLevel to work in your real sub-accounts.</SideEmpty>}</>
     case 'channels': return <>{head('Dispatch conversations')}<SideEmpty title="No conversations">Chats from WhatsApp and SMS will show here once channels are available.</SideEmpty></>
     case 'settings': return <>{head('Settings')}{sections(SETTINGS_SECTIONS, 'settings')}</>
     case 'admin': return <>{head('Agency admin')}{sections(ADMIN_SECTIONS, 'admin')}</>
@@ -152,8 +159,9 @@ const SideEmpty = ({ title, children }: { title: string; children: ReactNode }) 
 const SORTS = { updated: 'Last activity', created: 'Date started', title: 'Name' } as const
 function Recents({ head, current }: { head: ReactNode; current?: string }) {
   const { boot } = useStore()
+  const account = useAccount()
   const [sort, setSort] = useState<keyof typeof SORTS>(() => (localStorage.getItem('sort') as keyof typeof SORTS | null) ?? 'updated')
-  const chats = boot.chats.filter((chat) => !chat.archived).sort((a, b) =>
+  const chats = boot.chats.filter((chat) => !chat.archived && (!account || chat.accountId === account.id)).sort((a, b) =>
     Number(b.pinned) - Number(a.pinned) || (sort === 'title' ? a.title.localeCompare(b.title) : sort === 'created' ? b.createdAt - a.createdAt : b.updatedAt - a.updatedAt))
   return (
     <>
@@ -174,12 +182,16 @@ function Recents({ head, current }: { head: ReactNode; current?: string }) {
   )
 }
 export function ChatRow({ chat, current, when }: { chat: ChatSummary; current?: boolean; when?: boolean }) {
+  const { boot } = useStore()
+  const account = useAccount()
+  // In the agency view, chats that belong to one sub-account say which.
+  const place = !account && chat.accountId ? boot.accounts.find((row) => row.id === chat.accountId)?.name ?? 'A sub-account that is not open now' : ''
   const state = chat.status === 'running' ? 'Working' : chat.status === 'waiting' ? 'Needs your approval' : chat.unread ? 'New reply' : ''
   return (
     <div className="row-wrap" data-current={current || undefined}>
-      <Link to={{ view: 'chat', id: chat.id }} className="row" current={current}>
+      <Link to={{ view: 'chat', id: chat.id }} className={place ? 'row tall' : 'row'} current={current}>
         {chat.pinned && <Pin size={14} aria-label="Pinned" />}
-        <span className="row-text">{chat.title}</span>
+        <span className="row-text">{chat.title}{place && <small>{place}</small>}</span>
         {when && <span className="dim small">{ago(chat.updatedAt)}</span>}
         {state && <span className="state" data-state={chat.status === 'running' ? 'running' : chat.status === 'waiting' ? 'waiting' : 'new'} role="img" aria-label={state} title={state} />}
       </Link>
@@ -276,9 +288,9 @@ function Inbox({ close }: { close: () => void }) {
 // ---- Search
 function SearchDialog({ close }: { close: () => void }) {
   const { boot } = useStore()
+  const account = useAccount()
   const [term, setTerm] = useState('')
   const [found, setFound] = useState<{ term: string; chats: ChatSummary[] }>({ term: '', chats: [] })
-  const [at, setAt] = useState(0)
   useEffect(() => {
     const wanted = term.trim()
     if (!wanted) return
@@ -289,32 +301,11 @@ function SearchDialog({ close }: { close: () => void }) {
     }, 150)
     return () => { old = true; clearTimeout(wait) }
   }, [term])
-  const chats = term.trim() ? found.chats : boot.chats.filter((chat) => !chat.archived).slice(0, 8)
-  const options: { id: string; name: string; note?: string; icon: LucideIcon; pick: () => void }[] = [
+  const here = (chat: ChatSummary) => !account || chat.accountId === account.id
+  const chats = term.trim() ? found.chats.filter(here) : boot.chats.filter((chat) => !chat.archived && here(chat)).slice(0, 8)
+  const options: Option[] = [
     { id: 'new', name: 'New chat', icon: SquarePen, pick: newChat },
     ...chats.map((chat) => ({ id: chat.id, name: chat.title, note: chat.archived ? 'Archived' : ago(chat.updatedAt), icon: MessageCircle, pick: () => go({ view: 'chat', id: chat.id }) })),
   ]
-  const active = Math.min(at, options.length - 1)
-  return (
-    <Dialog title="Search chats" onClose={close} bare>
-      <div className="finder">
-        <div className="finder-input"><SearchIcon size={18} aria-hidden="true" />
-          <input autoFocus value={term} placeholder="Search chats" aria-label="Search chats" role="combobox" aria-expanded="true" aria-controls="finder-list" aria-activedescendant={`find-${active}`}
-            onChange={(event) => { setTerm(event.target.value); setAt(0) }}
-            onKeyDown={(event) => {
-              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setAt((active + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length) }
-              if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); close(); options[active]!.pick() }
-            }} />
-        </div>
-        <div id="finder-list" role="listbox" aria-label="Results">
-          {options.map(({ id, name, note, icon: Icon, pick }, index) => (
-            <button key={id} id={`find-${index}`} type="button" role="option" tabIndex={-1} aria-selected={index === active} className="row" onPointerMove={() => setAt(index)} onClick={() => { close(); pick() }}>
-              <Icon size={16} aria-hidden="true" /><span className="row-text">{name}</span>{note && <span className="dim small">{note}</span>}
-            </button>
-          ))}
-          {term.trim() && found.term === term.trim() && !chats.length && <p className="dim pad">No chats match "{term.trim()}".</p>}
-        </div>
-      </div>
-    </Dialog>
-  )
+  return <Finder title="Search chats" term={term} onTerm={setTerm} options={options} close={close} nothing={term.trim() && found.term === term.trim() && !chats.length ? `No chats match "${term.trim()}".` : undefined} />
 }

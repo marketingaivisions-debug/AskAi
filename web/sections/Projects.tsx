@@ -5,7 +5,7 @@ import { api } from '../api.ts'
 import { FileDialog, Notices } from '../Chat.tsx'
 import { Composer } from '../Composer.tsx'
 import { ChatRow, Link } from '../Shell.tsx'
-import { go, useData, useStore } from '../store.tsx'
+import { go, useAccount, useData, useStore } from '../store.tsx'
 import { ago, Button, Chips, Dialog, Empty, Field, IconButton, MenuItem, Popover, Search, size } from '../ui.tsx'
 
 export function Projects() {
@@ -84,12 +84,13 @@ function ProjectMenu({ project }: { project: Project }) {
 
 export function ProjectPage({ id }: { id: string }) {
   const { boot, attempt } = useStore()
+  const account = useAccount()
   const { data: files } = useData<FileInfo[]>(`/projects/${id}/files`)
   const [open, setOpen] = useState<FileInfo | null>(null)
   const chooser = useRef<HTMLInputElement>(null)
   const project = boot.projects.find((item) => item.id === id)
   if (!project) return <Empty icon={Folder} title="This project no longer exists"><Button onClick={() => go({ view: 'projects' })}>All projects</Button></Empty>
-  const chats = boot.chats.filter((chat) => chat.projectId === id && !chat.archived)
+  const chats = boot.chats.filter((chat) => chat.projectId === id && !chat.archived && (!account || chat.accountId === account.id))
   const add = (list: FileList) => {
     for (const file of list) {
       const form = new FormData()

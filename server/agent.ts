@@ -67,7 +67,7 @@ function closeCalls(last: MessageRow | undefined): ToolResult[] {
 
 export interface Outgoing { text: string; fileIds?: string[]; mentions?: Mention[]; skillIds?: string[] }
 
-export function startChat(message: Outgoing, options: { approval: ChatRow['approval']; projectId?: string | null; taskId?: string; title?: string }): string {
+export function startChat(message: Outgoing, options: { approval: ChatRow['approval']; projectId?: string | null; accountId?: string | null; taskId?: string; title?: string }): string {
   requireReady()
   checkMessage(message)
   const chat = createChat(options)
@@ -92,7 +92,7 @@ export function sendMessage(chatId: string, message: Outgoing) {
     if (!skill) throw new UserError('That skill no longer exists.')
     return skill
   })
-  const mentions = message.mentions ?? []
+  const mentions = (message.mentions ?? []).filter((item) => item.kind || !chat.account_id || item.id === chat.account_id)
   const history = getMessages(chatId)
   const results = closeCalls(history.at(-1))
   addMessage(chatId, 'user', [
@@ -204,11 +204,11 @@ async function loop(chatId: string, work: { abort: AbortController; live: string
     if (message.stop === 'refusal') return { status: 'error', error: 'The AI declined to answer this. Try asking in a different way.' }
     if (message.stop === 'schema_enforcement_failed') throw new Error('The reply did not match its format')
 
-    const approval = getChat(chatId).approval
+    const { approval, account_id: only } = getChat(chatId)
     const steps: NonNullable<MessageRow['meta']['steps']> = {}
     for (const block of message.content) {
       if (block.type !== 'tool_use') continue
-      const { problem, ...check } = checkCall(block.name, block.input)
+      const { problem, ...check } = checkCall(block.name, block.input, only)
       // Only a complete reply that asks for actions may run them. Anything else can hold half an action.
       steps[block.id] = message.stop !== 'tool_use' ? { ...check, state: 'failed', result: 'Did not finish' }
         // What could not run when it was shown stays that way. A lookup in the same reply must not make it possible without a yes.
@@ -263,7 +263,7 @@ async function runCalls(chatId: string, last: MessageRow, signal: AbortSignal): 
   const steps = last.meta.steps ?? {}
   if (calls.some((call) => steps[call.id]?.state === 'waiting' && !decisions[call.id])) return false
 
-  const start = (call: ToolUse) => runCall(call.name, call.input, { chatId, projectId: chat.project_id, real: steps[call.id]?.real ?? false, signal })
+  const start = (call: ToolUse) => runCall(call.name, call.input, { chatId, projectId: chat.project_id, accountId: chat.account_id, real: steps[call.id]?.real ?? false, signal })
   // Web searches take a while and change nothing, so up to four run side by side.
   const early = new Map(calls.filter((call) => call.name === 'web_search' && steps[call.id]?.state === 'running').slice(0, 4).map((call) => [call.id, start(call)]))
   const results: ToolResult[] = []

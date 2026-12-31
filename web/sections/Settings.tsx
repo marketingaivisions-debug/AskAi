@@ -5,7 +5,7 @@ import { api } from '../api.ts'
 import { SIGNALS } from '../look.ts'
 import { Link } from '../Shell.tsx'
 import { findKey, KEY_HELP, KEY_NAMES } from '../../shared/keys.ts'
-import { draft, go, useData, useStore } from '../store.tsx'
+import { draft, go, homeDraft, useAccount, useData, useStore } from '../store.tsx'
 import { Badge, Button, Dialog, Field, IconButton, Search, Switch } from '../ui.tsx'
 
 export const SETTINGS_SECTIONS = [
@@ -150,7 +150,7 @@ function Connection() {
         } finally {
           setBusy(false)
         }
-        const waiting = draft.get('home')
+        const waiting = draft.get(homeDraft())
         toast(waiting ? 'Connected. Your message is ready to send.' : 'Connected')
         setKey('')
         if (waiting) go({ view: 'home' })
@@ -189,13 +189,14 @@ function GoogleModel() {
 
 function DataControls() {
   const { boot, attempt, confirm } = useStore()
-  const archived = boot.chats.filter((chat) => chat.archived).length
+  const account = useAccount()
+  const archived = boot.chats.filter((chat) => chat.archived && (!account || chat.accountId === account.id)).length
   return (
     <div className="settings">
       <Row title="Archived chats" note={`${archived} archived`}><Link to={{ view: 'archived' }} className="btn">Manage</Link></Row>
       <Row title="Share the page you are on" note="For when Ask AI runs inside your platform. This version runs on its own, so there is no page to share."><Badge kind="soon">Coming later</Badge></Row>
-      <Row title="Delete all chats" note={`${boot.chats.length} ${boot.chats.length === 1 ? 'chat' : 'chats'}, including archived ones. Files in Assets are kept.`}><Button look="danger" disabled={!boot.chats.length} onClick={async () => {
-        if (await confirm({ title: 'Delete all chats?', body: 'Every chat and the files attached to them will be deleted for good. This cannot be undone.', action: 'Delete all', danger: true })) await attempt(() => api('DELETE', '/chats'), 'All chats deleted')
+      <Row title="Delete all chats" note={`${boot.chats.length} ${boot.chats.length === 1 ? 'chat' : 'chats'}${account ? ' in the whole agency, not only this sub-account' : ''}, including archived ones. Files in Assets are kept.`}><Button look="danger" disabled={!boot.chats.length} onClick={async () => {
+        if (await confirm({ title: 'Delete all chats?', body: 'Every chat in every sub-account and the files attached to them will be deleted for good. This cannot be undone.', action: 'Delete all', danger: true })) await attempt(() => api('DELETE', '/chats'), 'All chats deleted')
       }}>Delete all</Button></Row>
     </div>
   )

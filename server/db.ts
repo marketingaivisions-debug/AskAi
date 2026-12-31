@@ -119,6 +119,9 @@ addColumn('projects', 'pinned', 'INTEGER NOT NULL DEFAULT 0')
 addColumn('tasks', 'days', `TEXT NOT NULL DEFAULT '[]'`)
 addColumn('tasks', 'date', `TEXT NOT NULL DEFAULT ''`)
 addColumn('tasks', 'next_at', 'INTEGER')
+// Chats and tasks that work in one sub-account only.
+addColumn('chats', 'account_id', 'TEXT')
+addColumn('tasks', 'account_id', 'TEXT')
 /** What a Word or Excel file shows in the app: Markdown, or the sheets as JSON. */
 addColumn('files', 'preview', 'TEXT')
 

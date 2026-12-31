@@ -5,12 +5,16 @@ import type Anthropic from '@anthropic-ai/sdk'
 import { z } from 'zod'
 import type { Area, Capabilities, Question, Risk, Source } from '../shared/types.ts'
 import { all, filesDir, newId, one, run } from './db.ts'
-import { ghlConnected, momentOf, recall, when as whenIn } from './ghl.ts'
+import { accountName, ghlConnected, momentOf, recall, when as whenIn } from './ghl.ts'
 import { knownStages } from './live.ts'
+
+export { accountName }
 
 export interface ToolContext {
   chatId: string
   projectId: string | null
+  /** Set when the chat may work in this sub-account only. */
+  accountId?: string | null
   /** Whether the person was shown this as an action in a real account. */
   real?: boolean
   /** Set when the person presses Stop. */
@@ -64,9 +68,8 @@ export function totals<T>(rows: T[], group: (row: T) => string, thing: string, f
   return found
 }
 export const sumOf = <T>(rows: T[], amount: (row: T) => number) => rows.reduce((sum, row) => sum + amount(row), 0)
-export const count = (n: number, thing: string) => `${n} ${thing}${n === 1 ? '' : 's'}`
+export const count = (n: number, thing: string) => `${n.toLocaleString('en-US')} ${thing}${n === 1 ? '' : 's'}`
 
-export const accountName = (id: string) => one<{ name: string }>('SELECT name FROM accounts WHERE id = ?', id)?.name ?? 'an unknown sub-account'
 export interface Contact { id: string; account_id: string; name: string; email: string; phone: string; tags: string; notes: string; created_at: number }
 export function contact(id: string): Contact {
   const row = ghlConnected() ? recall<Contact>('contacts', id) : one<Contact>('SELECT * FROM contacts WHERE id = ?', id)
