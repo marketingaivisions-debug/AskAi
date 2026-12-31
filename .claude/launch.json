@@ -1,0 +1,7 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    { "name": "ask-ai", "runtimeExecutable": "npm", "runtimeArgs": ["start"], "port": 4100 },
+    { "name": "ask-ai-practice", "runtimeExecutable": "npm", "runtimeArgs": ["run", "preview"], "port": 4101 }
+  ]
+}
