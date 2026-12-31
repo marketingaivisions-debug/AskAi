@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { Boot, Settings } from '../shared/types.ts'
-import { api, onLive } from './api.ts'
+import { api, onLive, type SignInStep } from './api.ts'
 import { applyLook } from './look.ts'
+import { SignIn } from './SignIn.tsx'
 import { Button, Dialog, Field } from './ui.tsx'
 
 // ---- Address: /?view=projects, /?view=chat&id=..., /?view=settings&section=memory
@@ -50,6 +51,7 @@ export function useStore(): Store {
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [boot, setBoot] = useState<Boot | null>(null)
   const [problem, setProblem] = useState('')
+  const [signIn, setSignIn] = useState<SignInStep | null>(null)
   const [online, setOnline] = useState(true)
   const [version, setVersion] = useState(0)
   const [toasts, setToasts] = useState<{ id: number; text: string; kind: 'info' | 'error' }[]>([])
@@ -63,6 +65,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // A slow answer must not replace a newer one.
       if (turn === latest.current) setBoot(next)
       setProblem('')
+      setSignIn(null)
     } catch (error) {
       setProblem((error as Error).message)
     }
@@ -101,6 +104,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     void refresh()
     return onLive((event) => {
       if (event.type === 'online') setOnline(event.online)
+      if (event.type === 'sign-in') setSignIn(event.step)
       if (event.type === 'changed') {
         setVersion((value) => value + 1)
         void refresh()
@@ -110,6 +114,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => (boot ? applyLook(boot.settings) : undefined), [boot?.settings])
 
   const store = useMemo(() => boot && { boot, online, version, refresh, save, toast, attempt, canAsk, confirm, askText }, [boot, online, version, refresh, save, toast, attempt, canAsk, confirm, askText])
+  if (signIn) return <SignIn step={signIn} done={refresh} />
   if (!store) {
     return problem ? <div className="blank"><p>{problem}</p><Button onClick={() => void refresh()}>Try again</Button></div> : <div className="blank" aria-busy="true" />
   }

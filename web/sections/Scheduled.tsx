@@ -15,7 +15,7 @@ const STARTERS = [
 
 const whenIs = (at: Date | number) => new Date(at).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 const planOf = (item: { repeat: Repeat; time: string }) => ({ ...item, endDate: '', days: [], date: '' })
-const Running = () => <div className="notice-bar" data-kind="info"><span>Tasks start by themselves <strong>while Ask AI is running on this computer</strong>. One missed by up to 6 hours starts late, and an older one is skipped.</span></div>
+const Running = () => <div className="notice-bar" data-kind="info"><span>Tasks start by themselves <strong>{useStore().boot.hosted ? 'even when this page is closed' : 'while Ask AI is running on this computer'}</strong>. One missed by up to 6 hours starts late, and an older one is skipped.</span></div>
 const RUN_STATES: Record<TaskRun['state'], { name: string; kind?: 'ok' | 'warn' }> = { running: { name: 'Working' }, waiting: { name: 'Waiting for you', kind: 'warn' }, done: { name: 'Successful', kind: 'ok' }, failed: { name: 'Failed', kind: 'warn' }, skipped: { name: 'Skipped' } }
 
 function useRunNow() {

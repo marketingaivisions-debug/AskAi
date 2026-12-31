@@ -33,7 +33,7 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
 
 const PALETTES: Record<Values['palette'], string> = { porcelain: 'Porcelain', stone: 'Stone', linen: 'Linen', slate: 'Slate', obsidian: 'Obsidian' }
 function General() {
-  const { boot: { settings }, save } = useStore()
+  const { boot: { settings, hosted }, save, attempt } = useStore()
   const custom = !(settings.signal in SIGNALS)
   return (
     <div className="settings">
@@ -52,6 +52,7 @@ function General() {
       <Row title="Text size"><Choice label="Text size" value={settings.textSize} options={{ default: 'Default', large: 'Large' }} onChange={(textSize) => void save({ textSize })} /></Row>
       <Row title="Density"><Choice label="Density" value={settings.density} options={{ comfortable: 'Comfortable', compact: 'Compact' }} onChange={(density) => void save({ density })} /></Row>
       <Row title="Show steps while working" note="See each thing Ask AI looks up or changes. Problems and approvals always show."><Switch label="Show steps while working" checked={settings.showSteps} onChange={(showSteps) => void save({ showSteps })} /></Row>
+      {hosted && <Row title="Signed in" note="For 30 days on this device. Changing ASK_AI_PASSWORD on your server signs every device out."><Button onClick={async () => { if (await attempt(() => api('DELETE', '/session'))) location.assign('/') }}>Sign out</Button></Row>}
     </div>
   )
 }
@@ -125,7 +126,8 @@ function Notifications() {
 }
 
 function Connection() {
-  const { boot: { settings, ai, usage }, save, attempt, confirm, toast } = useStore()
+  const { boot: { settings, ai, usage, hosted }, save, attempt, confirm, toast } = useStore()
+  const place = hosted ? 'on your server' : 'on this computer'
   const [key, setKey] = useState('')
   // Stays on the page until the key is changed, because the fix may take a while.
   const [refused, setRefused] = useState('')
@@ -135,7 +137,7 @@ function Connection() {
   const [limit, setLimit] = useState(String(settings.monthlyLimit))
   return (
     <div className="stack">
-      <Row title="Status" note={ai.connected ? <>{ai.provider && KEY_NAMES[ai.provider]}{ai.provider !== 'Google' && `, model ${ai.model}`}. {ai.source === 'saved' ? 'Your key is saved in the keys folder on this computer.' : 'Using the key already set on this computer.'}</> : 'Ask AI needs an API key from Google AI Studio, Groq or Claude to reply.'}>{ai.connected ? <Badge kind="ok">Connected</Badge> : <Badge kind="warn">Not connected</Badge>}</Row>
+      <Row title="Status" note={ai.connected ? <>{ai.provider && KEY_NAMES[ai.provider]}{ai.provider !== 'Google' && `, model ${ai.model}`}. {ai.source === 'saved' ? `Your key is saved in the keys folder ${place}.` : `Using the key already set ${place}.`}</> : 'Ask AI needs an API key from Google AI Studio, Groq or Claude to reply.'}>{ai.connected ? <Badge kind="ok">Connected</Badge> : <Badge kind="warn">Not connected</Badge>}</Row>
       {ai.provider === 'Google' && <GoogleModel />}
       <form className="stack" onSubmit={async (event) => {
         event.preventDefault()
@@ -153,7 +155,7 @@ function Connection() {
         setKey('')
         if (waiting) go({ view: 'home' })
       }}>
-        <Field label={ai.source === 'saved' ? 'Replace your API key' : 'Your API key'} error={refused} hint={refused ? undefined : !key.trim() ? 'The key is checked first, which is free. After that it stays on this computer and is only sent to the AI service.' : found ? `This is a ${KEY_NAMES[found.provider]} key. Press Connect to check it.` : `This is not a whole API key. ${KEY_HELP}`}><input type="password" autoComplete="off" spellCheck={false} value={key} placeholder="Paste your key here" aria-invalid={!!refused} onChange={(event) => { setKey(event.target.value); setRefused('') }} /></Field>
+        <Field label={ai.source === 'saved' ? 'Replace your API key' : 'Your API key'} error={refused} hint={refused ? undefined : !key.trim() ? `The key is checked first, which is free. After that it stays ${place} and is only sent to the AI service.` : found ? `This is a ${KEY_NAMES[found.provider]} key. Press Connect to check it.` : `This is not a whole API key. ${KEY_HELP}`}><input type="password" autoComplete="off" spellCheck={false} value={key} placeholder="Paste your key here" aria-invalid={!!refused} onChange={(event) => { setKey(event.target.value); setRefused('') }} /></Field>
         <div className="end">
           {ai.source === 'saved' && <Button onClick={async () => { if (await confirm({ title: 'Remove your API key?', body: 'Ask AI stops replying until you add a key again.', action: 'Remove', danger: true })) await attempt(() => api('DELETE', '/key'), 'Key removed') }}>Remove key</Button>}
           <Button type="submit" look="primary" disabled={!key.trim() || busy}>{busy ? 'Checking' : 'Connect'}</Button>

@@ -1,6 +1,6 @@
 # Ask AI
 
-An assistant for an agency. It starts with 12 made-up sample sub-accounts and works in your real GoHighLevel sub-accounts once you connect them. It runs on this computer only.
+An assistant for an agency. It starts with 12 made-up sample sub-accounts and works in your real GoHighLevel sub-accounts once you connect them. It runs on your own computer, or online behind a password.
 
 ## Start it
 
@@ -41,6 +41,21 @@ Open Connectors, press Connect and follow the steps there. There are two kinds o
 - Not done from here: charging a card, refunds, buying phone numbers, moving a client to another plan, changing the steps of an existing workflow, and posts with a picture. Ask AI says where to do those in GoHighLevel.
 - Deleting contacts or deals needs the Builder access level, set per sub-account in Agency admin.
 
+## Put it online with Railway
+
+The `Dockerfile` has everything Railway needs. In [Railway](https://railway.com):
+
+1. Make a project from this GitHub repository. Every push to `main` then puts the new version online.
+2. Add a volume to the service, mounted at `/data`. Chats, files, settings and keys are kept there. Without it they are lost with every new version.
+3. Under Variables, add `ASK_AI_PASSWORD`, at least 12 characters. The app stays locked until it is there. Changing it signs every device out.
+4. Also add `TZ`, your time zone, such as `Asia/Kolkata`. Scheduled tasks use that clock.
+5. Under Settings, make a public domain, open it and sign in. Then add your API key in the app, in Settings under AI connection.
+
+- The copy online and the one on your computer are separate: each has its own chats, settings and keys.
+- Everyone with the password sees and can do everything, also in GoHighLevel. Give it only to people you trust with that.
+- Run one copy of the service, not several: they cannot share the volume.
+- On another host, set `ASK_AI_HOSTED=1` (the `Dockerfile` does), use HTTPS, and let the host set `x-real-ip` to the visitor's address, which the limit on wrong passwords uses.
+
 ## Practice mode
 
 `npm run preview` opens a copy at http://localhost:4101 with scripted replies and throwaway data. It needs no key and costs nothing.
@@ -49,9 +64,9 @@ To practise with GoHighLevel, connect the made-up tokens from `test/fake-ghl.ts`
 
 ## Good to know
 
-- There is no sign-in. The app only answers this computer. Do not put it online as it is.
+- On your own computer there is no sign-in, because the app only answers that computer. Online there always is one.
 - Chats, files and settings are in the `data` folder, API keys and GoHighLevel tokens in the `keys` folder. Both stay on your computer and are not in this repository. Do not share them. Deleting `data` starts over.
-- Scheduled tasks start by themselves only while the app is running.
+- Scheduled tasks start by themselves only while the app is running. Online, that is always.
 - Web search needs a Google or Claude key, and pictures need a Google key. Google may ask for billing to be turned on for them.
 - With a Google key, choose the model in Settings, under AI connection. Automatic uses the quickest one. When it is silent for 2.5 seconds, overloaded or out of its free limit, another one answers.
 - To use another Groq or Claude model, set `ASK_AI_GROQ_MODEL` or `ASK_AI_MODEL` before starting.

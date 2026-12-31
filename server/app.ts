@@ -15,23 +15,30 @@ import { connectGhl, ghlStatus, removeGhl } from './ghl.ts'
 import { findMentions } from './mentions.ts'
 import { readDocx } from './office.ts'
 import { startTask } from './scheduler.ts'
+import { hasPassword, hosted, signedIn, signIn, signOut } from './signin.ts'
 import { createTask, getTask, listRuns, listTasks, nextTime, updateTask, type TaskFields } from './tasks.ts'
 
 const MB = 1024 * 1024
 export const app = new Hono()
 
-// The app has no sign-in, so it must only answer pages it served itself.
-// Checking Host and Origin stops other websites from reaching it through the browser.
+// The app only answers pages it served itself: checking Host and Origin stops other websites from reaching it through the browser.
+// On your own computer that is enough. A copy that is online also asks who is there, for everything except these two.
+const OPEN = new Set(['GET /api/health', 'POST /api/session'])
 const LOCAL = new Set(['localhost', '127.0.0.1'])
 const hostname = (value: string) => {
   try { return new URL(value.includes('://') ? value : `http://${value}`).hostname } catch { return '' }
 }
 app.use('/api/*', async (c, next) => {
-  const origin = c.req.header('origin')
-  if (!LOCAL.has(hostname(c.req.header('host') ?? '')) || (origin && !LOCAL.has(hostname(origin))) || c.req.header('sec-fetch-site') === 'cross-site') return c.json({ error: 'Not allowed.' }, 403)
+  const host = c.req.header('host') ?? '', origin = c.req.header('origin')
+  const own = hosted ? !origin || origin === `https://${host}` || (LOCAL.has(hostname(host)) && origin === `http://${host}`) : LOCAL.has(hostname(host)) && (!origin || LOCAL.has(hostname(origin)))
+  if (!own || c.req.header('sec-fetch-site') === 'cross-site') return c.json({ error: 'Not allowed.' }, 403)
   if (c.req.method !== 'GET' && c.req.header('x-ask-ai') !== '1') return c.json({ error: 'Not allowed.' }, 403)
+  // Nothing between the app and the browser may keep a copy of private answers.
+  c.header('cache-control', 'private, no-cache')
+  if (hosted && !OPEN.has(`${c.req.method} ${c.req.path}`) && !signedIn(c)) return c.json({ error: 'Sign in to continue.', signIn: hasPassword() ? 'password' : 'setup' }, 401)
   await next()
 })
+app.use('/api/session', bodyLimit({ maxSize: 4096, onError: (c) => c.json({ error: 'That is too large.' }, 413) }))
 app.use('/api/*', bodyLimit({ maxSize: 21 * MB, onError: (c) => c.json({ error: 'That is too large. Files can be up to 20 MB.' }, 413) }))
 app.onError((error, c) => {
   if (error instanceof UserError) return c.json({ error: error.message }, error.status)
@@ -45,6 +52,18 @@ const ok = (c: Context) => {
   return c.json({ ok: true })
 }
 
+// ---- Sign-in, for a copy that is online
+app.get('/api/health', (c) => c.json({ ok: true }))
+app.get('/api/session', (c) => c.json({ ok: true }))
+app.post('/api/session', async (c) => {
+  if (hosted) signIn(c, (await body(c, z.object({ password: z.string().max(200) }))).password)
+  return c.json({ ok: true })
+})
+app.delete('/api/session', (c) => {
+  signOut(c)
+  return c.json({ ok: true })
+})
+
 // ---- Start-up data and live updates
 const flag = (value: unknown) => !!value
 const projects = (): Project[] => all<Omit<Project, 'archived' | 'pinned'> & { archived: number; pinned: number }>(
@@ -57,7 +76,7 @@ const notices = (): Notice[] => all<Omit<Notice, 'read'> & { read: number }>(
 
 app.get('/api/boot', (c) => c.json<Boot>({
   settings: getSettings(), chats: listChats(), projects: projects(), skills: skills(), notices: notices(),
-  accounts: listAccounts().filter((row) => row.askAi).map(({ id, name }) => ({ id, name })), usage: getUsage(), ai: aiStatus(), ghl: ghlStatus(),
+  accounts: listAccounts().filter((row) => row.askAi).map(({ id, name }) => ({ id, name })), usage: getUsage(), ai: aiStatus(), ghl: ghlStatus(), hosted,
 }))
 app.get('/api/events', (c) => streamSSE(c, async (stream) => {
   const chatId = c.req.query('chat')

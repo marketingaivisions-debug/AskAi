@@ -1,0 +1,12 @@
+# Never goes into the image: private data, keys, and what is made again there.
+data
+keys
+.env
+.env.*
+.git
+.claude
+node_modules
+dist
+docs
+test
+*.md

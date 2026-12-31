@@ -12,6 +12,7 @@ mkdirSync(filesDir, { recursive: true })
 export const db = new DatabaseSync(join(dataDir, 'ask-ai.db'))
 db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;')
 db.exec(`
+CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS settings (id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS projects (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, goal TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0,

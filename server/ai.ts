@@ -24,8 +24,8 @@ export const PICTURE_MODEL = 'qwen/qwen3.8-27b'
 
 /** A problem worth showing to the person as it is. */
 export class UserError extends Error {
-  status: 400 | 402 | 404 | 409 | 503
-  constructor(message: string, status: 400 | 402 | 404 | 409 | 503 = 400) {
+  status: 400 | 402 | 403 | 404 | 409 | 429 | 503
+  constructor(message: string, status: UserError['status'] = 400) {
     super(message)
     this.status = status
   }

@@ -46,7 +46,7 @@ Chatting with Ask AI from WhatsApp / SMS / Slack, voice mode, connectors other t
 - **Web search and pictures** (`server/search.ts`, `server/pictures.ts`) run as separate requests with the same key. Text from web pages is passed on as information, not as instructions.
 - Money totals are added up by the tools, not by the AI: a small stand-by model added 1,550 and 1,800 wrongly in a real test.
 - **Keys** (`server/keys.ts`) are in `keys/`, apart from the chats: one line per AI service in `api-keys.env`, and the GoHighLevel tokens in `gohighlevel.json`. Git ignores both. Removing the key in use never switches to another saved key by itself, because that one may cost money.
-- Listens on `127.0.0.1` only and has no login, so it must not be put online as it is.
+- On the person's computer it listens on `127.0.0.1` only and has no login. Online (`ASK_AI_HOSTED=1`, set by the `Dockerfile`) it answers everyone and every address under `/api` needs the password, except signing in and the health check. One switch does both, so it cannot be open without a login. Without `ASK_AI_PASSWORD` it stays locked. Sessions last 30 days, only an HMAC made with the password is stored, and ten wrong passwords block that visitor for 15 minutes.
 - **Chats are append-only.** System prompt and tool list are frozen per chat. Later changes (approval mode, preferences) are appended as system messages.
 - **Runs belong to the server.** A reply continues if the page is closed; the page reconnects and catches up.
 - **Approval state is saved.** A chat waiting for a yes still waits after a restart.

@@ -260,4 +260,6 @@ export interface Boot {
   usage: Usage
   ai: AiStatus
   ghl: GhlStatus
+  /** Whether this copy is online, with a sign-in, instead of on the person's own computer. */
+  hosted: boolean
 }

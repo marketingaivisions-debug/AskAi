@@ -119,7 +119,7 @@ function SkillDialog({ start, close }: { start: Draft; close: () => void }) {
 
 // ---- GoHighLevel, the connection to real sub-accounts
 function GoHighLevel() {
-  const { boot: { ghl }, attempt, confirm } = useStore()
+  const { boot: { ghl, hosted }, attempt, confirm } = useStore()
   const [adding, setAdding] = useState(false)
   const plural = (n: number) => `${n} ${n === 1 ? 'sub-account' : 'sub-accounts'}`
   return (
@@ -127,7 +127,7 @@ function GoHighLevel() {
       <div className="setting">
         <div><strong>GoHighLevel</strong> <Badge kind={ghl.connected ? 'ok' : undefined}>{ghl.connected ? 'Connected' : 'Not connected'}</Badge>
           <p className="dim">{ghl.connected ? `Ask AI works in ${plural(ghl.total)} for real: messages reach people and changes are saved in GoHighLevel.` : 'Connect your account so Ask AI works in your real sub-accounts. Until then it uses made-up samples.'}</p></div>
-        <span className="line">{ghl.connected && <Button onClick={async () => { if (await confirm({ title: 'Disconnect GoHighLevel?', body: 'The tokens are deleted from this computer and Ask AI goes back to the sample accounts. Nothing changes in GoHighLevel.', action: 'Disconnect', danger: true })) await attempt(() => api('DELETE', '/ghl'), 'GoHighLevel disconnected') }}>Disconnect</Button>}
+        <span className="line">{ghl.connected && <Button onClick={async () => { if (await confirm({ title: 'Disconnect GoHighLevel?', body: `The tokens are deleted from ${hosted ? 'your server' : 'this computer'} and Ask AI goes back to the sample accounts. Nothing changes in GoHighLevel.`, action: 'Disconnect', danger: true })) await attempt(() => api('DELETE', '/ghl'), 'GoHighLevel disconnected') }}>Disconnect</Button>}
           <Button look="primary" onClick={() => setAdding(true)}>{ghl.connected ? 'Add a token' : 'Connect'}</Button></span>
       </div>
       {ghl.connected && <div className="setting"><div><strong>Agency token</strong><p className="dim">Lists your sub-accounts, creates new ones, and handles SaaS mode, rebilling and users.</p></div><Badge kind={ghl.agency ? 'ok' : undefined}>{ghl.agency ? 'Added' : 'Not added'}</Badge></div>}
@@ -139,7 +139,7 @@ function GoHighLevel() {
   )
 }
 function GhlDialog({ first, close }: { first: boolean; close: () => void }) {
-  const { toast } = useStore()
+  const { boot: { hosted }, toast } = useStore()
   const [kind, setKind] = useState<'one' | 'agency'>('one')
   const [token, setToken] = useState('')
   const [locationId, setLocationId] = useState('')
@@ -170,7 +170,7 @@ function GhlDialog({ first, close }: { first: boolean; close: () => void }) {
           {kind === 'one' && <li>For workflows, marketing and products too, tick View for Workflows, Forms, Surveys, Funnels, Trigger Links and Custom Fields, and View and Edit for Location Tasks, Custom Values, Products, Prices, Blogs, Social Planner and Email Templates. To let Ask AI make discount codes, pipelines and workflows when you say so, also tick Edit for Coupons, Pipelines and Workflows, and Publish Workflows. Leave out what you do not need. The names can differ a little.</li>}
           <li>Copy the token and paste it here.</li>
         </ol>
-        <Field label="Token" error={refused} hint={refused ? undefined : 'It is checked first. Then it stays on this computer and is only sent to GoHighLevel.'}><input required type="password" autoComplete="off" spellCheck={false} maxLength={2000} value={token} placeholder="pit-..." aria-invalid={!!refused} onChange={(event) => { setToken(event.target.value); setRefused('') }} /></Field>
+        <Field label="Token" error={refused} hint={refused ? undefined : `It is checked first. Then it stays ${hosted ? 'on your server' : 'on this computer'} and is only sent to GoHighLevel.`}><input required type="password" autoComplete="off" spellCheck={false} maxLength={2000} value={token} placeholder="pit-..." aria-invalid={!!refused} onChange={(event) => { setToken(event.target.value); setRefused('') }} /></Field>
         {kind === 'one' && <Field label="Location ID" hint="In the sub-account, under Settings, then Business Profile."><input required autoComplete="off" spellCheck={false} maxLength={200} value={locationId} onChange={(event) => { setLocationId(event.target.value); setRefused('') }} /></Field>}
         {first && <p>Once connected, messages reach real people and changes are real.</p>}
         <footer><Button onClick={close}>Cancel</Button><Button type="submit" look="primary" disabled={busy || !token.trim() || (kind === 'one' && !locationId.trim())}>{busy ? 'Checking' : 'Connect'}</Button></footer>

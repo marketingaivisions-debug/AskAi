@@ -105,7 +105,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </nav>
       {side && <><aside className="side">{side}</aside><div className="scrim" onClick={() => (inbox ? setInbox(false) : setOpen(false))} /></>}
       <main className="main">
-        {!online && <div className="banner" role="alert">Ask AI is not running, so nothing can be saved or sent. Start it again and this page will reconnect.</div>}
+        {!online && <div className="banner" role="alert">Ask AI cannot be reached, so nothing can be saved or sent. This page reconnects by itself once it is running.</div>}
         {children}
       </main>
       {searching && <SearchDialog close={() => setSearching(false)} />}
