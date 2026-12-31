@@ -137,7 +137,7 @@ function Connection() {
   const [limit, setLimit] = useState(String(settings.monthlyLimit))
   return (
     <div className="stack">
-      <Row title="Status" note={ai.connected ? <>{ai.provider && KEY_NAMES[ai.provider]}{ai.provider !== 'Google' && `, model ${ai.model}`}. {ai.source === 'saved' ? `Your key is saved in the keys folder ${place}.` : `Using the key already set ${place}.`}</> : 'Ask AI needs an API key from Google AI Studio, Groq or Claude to reply.'}>{ai.connected ? <Badge kind="ok">Connected</Badge> : <Badge kind="warn">Not connected</Badge>}</Row>
+      <Row title="Status" note={ai.connected ? <>{ai.provider && KEY_NAMES[ai.provider]}{ai.provider !== 'Google' && `, model ${ai.model}`}. {ai.source === 'saved' ? `Your key is saved in the keys folder ${place}.` : `Using the key already set ${place}.`}</> : 'Ask AI needs an API key from Google AI Studio, DeepSeek, Groq or Claude to reply.'}>{ai.connected ? <Badge kind="ok">Connected</Badge> : <Badge kind="warn">Not connected</Badge>}</Row>
       {ai.provider === 'Google' && <GoogleModel />}
       <form className="stack" onSubmit={async (event) => {
         event.preventDefault()
@@ -162,7 +162,7 @@ function Connection() {
         </div>
       </form>
       <hr />
-      <Row title="Used this month" note={ai.provider === 'Groq' || ai.provider === 'Google' ? `An estimate at ${ai.provider}'s paid prices. On the free plan you pay nothing.` : ai.provider === 'Claude' ? 'An estimate. Your real bill is in the Claude Console.' : 'An estimate.'}><strong>${usage.spent.toFixed(2)}</strong></Row>
+      <Row title="Used this month" note={ai.provider === 'Groq' || ai.provider === 'Google' ? `An estimate at ${ai.provider}'s paid prices. On the free plan you pay nothing.` : ai.provider === 'Claude' ? 'An estimate. Your real bill is in the Claude Console.' : ai.provider === 'DeepSeek' ? 'An estimate at DeepSeek\'s busy-hour prices. Your real credit is at platform.deepseek.com.' : 'An estimate.'}><strong>${usage.spent.toFixed(2)}</strong></Row>
       <form className="setting" onSubmit={(event) => { event.preventDefault(); void save({ monthlyLimit: Number(limit) }) }}>
         <div><strong>Monthly limit</strong><p className="dim">Ask AI pauses when it reaches this amount.</p></div>
         <span className="line"><span aria-hidden="true">$</span><input type="number" min={1} max={10000} step={1} required aria-label="Monthly limit in dollars" value={limit} onChange={(event) => setLimit(event.target.value)} style={{ width: 96 }} /><Button type="submit" disabled={!limit || Number(limit) === settings.monthlyLimit}>Save</Button></span>

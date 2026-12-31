@@ -19,6 +19,7 @@ Open http://localhost:4100. Add an API key in Settings, under AI connection. It 
 | Key | Where to get it | What to expect |
 |---|---|---|
 | Google AI Studio (`AQ....` or `AIza...`) | https://aistudio.google.com/api-keys | Free plan with limits per minute and per day. Reads PDFs. On the free plan Google may use what you send to improve its products, so do not use real client details there. |
+| DeepSeek (`sk-...`) | https://platform.deepseek.com/api_keys | Paid by use at low prices, from credit you add first. Everything in the app works except making pictures. From a PDF it gets the words, not the pictures or charts. Its [privacy policy](https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html) says it keeps data in China and may use it to improve its AI, so check that your clients agree before you use their details. |
 | Groq (`gsk_...`) | https://console.groq.com/keys | Free plan with limits per minute and per day. Shorter replies, long chats leave out their oldest messages, no PDFs. |
 | Claude (`sk-ant-...`) | https://platform.claude.com/settings/keys | Paid by use. Longer chats and PDFs. |
 
@@ -68,7 +69,7 @@ To practise with GoHighLevel, connect the made-up tokens from `test/fake-ghl.ts`
 - On your own computer there is no sign-in, because the app only answers that computer. Online there always is one.
 - Chats, files and settings are in the `data` folder, API keys and GoHighLevel tokens in the `keys` folder. Both stay on your computer and are not in this repository. Do not share them. Deleting `data` starts over.
 - Scheduled tasks start by themselves only while the app is running. Online, that is always.
-- Web search needs a Google or Claude key, and pictures need a Google key. Google may ask for billing to be turned on for them.
+- Web search needs a Google, DeepSeek or Claude key, and pictures need a Google key. Google may ask for billing to be turned on for them.
 - With a Google key, choose the model in Settings, under AI connection. Automatic uses the quickest one. When it is silent for 2.5 seconds, overloaded or out of its free limit, another one answers.
 - To use another Groq or Claude model, set `ASK_AI_GROQ_MODEL` or `ASK_AI_MODEL` before starting.
 - `npm test` runs the checks against a stand-in AI and a stand-in GoHighLevel, so it is free and touches nothing real.

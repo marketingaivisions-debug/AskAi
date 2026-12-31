@@ -4,6 +4,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fakeAi, type Reply, type Sent } from './fake-ai.ts'
+import { fakeDeepSeek } from './fake-deepseek.ts'
 import { CLINIC, fakeGhl } from './fake-ghl.ts'
 import { fakeGoogle, type GoogleSent } from './fake-google.ts'
 import { fakeGroq, type GroqSent } from './fake-groq.ts'
@@ -28,7 +29,7 @@ function answer(sent: Sent): Reply {
   const results = last.content.filter((block) => block.type === 'tool_result')
   const said = sent.messages.flatMap((message) => (message.role === 'user' ? message.content.filter((block) => block.type === 'text' && !block.text!.startsWith('<context>')) : [])).at(-1)?.text?.toLowerCase() ?? ''
   const dental = { sub_account_id: 'acc_01' }
-  if ((sent.tools as { type?: string }[] | undefined)?.some((tool) => tool.type?.startsWith('web_search'))) return { found: [{ title: 'Dentists in Springfield compared', url: 'https://www.example.org/dentists' }, { title: 'What a check-up costs', url: 'https://example.net/prices' }], text: 'Three rivals offer a free first visit.' }
+  if ((sent.tools as { type?: string }[] | undefined)?.some((tool) => tool.type?.includes('web_search'))) return { found: [{ title: 'Dentists in Springfield compared', url: 'https://www.example.org/dentists' }, { title: 'What a check-up costs', url: 'https://example.net/prices' }], text: 'Three rivals offer a free first visit.' }
   if (results.length) {
     if (JSON.stringify(results).includes('declined this')) return { text: 'Okay, I left everything as it was. What would you like instead?' }
     if (said.includes('question')) return { text: 'Thank you. I will use that for the campaign.' }
@@ -73,6 +74,8 @@ const groq = await fakeGroq({ pause: 25, answer: ({ messages }: GroqSent) => ans
     : { role: message.role, content: typeof message.content === 'string' ? message.content.split('\n\n').map((text) => ({ type: 'text', text })) : (message.content ?? []) }),
 }) })
 process.env.GROQ_BASE_URL = groq.url
+const deepseek = await fakeDeepSeek({ answer, pause: 25 })
+process.env.DEEPSEEK_BASE_URL = deepseek.url
 const google = await fakeGoogle({ pause: 25, answer: ({ contents }: GoogleSent) => {
   const reply = answer({ system: '', tools: [], messages: contents.map(({ role, parts }) => ({ role: role === 'model' ? 'assistant' : 'user', content: parts.map((part) => (part.functionResponse
     ? { type: 'tool_result', content: String(part.functionResponse.response.result ?? part.functionResponse.response.error), is_error: 'error' in part.functionResponse.response }

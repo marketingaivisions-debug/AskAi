@@ -1,4 +1,5 @@
 // Shapes shared by the server and the interface.
+import type { Provider } from './keys.ts'
 
 export type ApprovalMode = 'ask' | 'auto' | 'full'
 export type ChatStatus = 'idle' | 'running' | 'waiting' | 'error'
@@ -238,7 +239,7 @@ export interface Usage {
   extraUsage: boolean
 }
 export interface AiModel { id: string; name: string; note: string }
-export interface AiStatus { connected: boolean; source: 'saved' | 'environment' | null; provider: 'Google' | 'Groq' | 'Claude' | null; model: string }
+export interface AiStatus { connected: boolean; source: 'saved' | 'environment' | null; provider: Provider | null; model: string }
 
 /** The connection to real GoHighLevel sub-accounts. Tokens never leave the server. */
 export interface GhlStatus {

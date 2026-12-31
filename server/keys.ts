@@ -8,7 +8,7 @@ import { dataDir } from './db.ts'
 /** Tests and practice mode have a data folder of their own. Their keys belong there, never beside the real ones. */
 export const keysDir = resolve(process.env.ASK_AI_KEYS ?? (process.env.ASK_AI_DATA ? join(dataDir, 'keys') : 'keys'))
 const keyFile = join(keysDir, 'api-keys.env')
-const LINES: [Provider, string][] = [['Google', 'GEMINI_API_KEY'], ['Groq', 'GROQ_API_KEY'], ['Claude', 'ANTHROPIC_API_KEY']]
+const LINES: [Provider, string][] = [['Google', 'GEMINI_API_KEY'], ['DeepSeek', 'DEEPSEEK_API_KEY'], ['Groq', 'GROQ_API_KEY'], ['Claude', 'ANTHROPIC_API_KEY']]
 
 /** use: the service that replies. off: none, although keys may be saved. Without it, the first key in the file is used. */
 interface Keys { use: Provider | 'off' | null; keys: Map<Provider, string> }
@@ -18,7 +18,7 @@ function read(): Keys {
   if (!existsSync(keyFile)) return found
   for (const line of readFileSync(keyFile, 'utf8').split(/\r?\n/)) {
     const [, name, value = ''] = /^\s*(\w+)\s*=\s*(.*)$/.exec(line) ?? []
-    if (name === 'USE') found.use = /^off/i.test(value) ? 'off' : /^(google|gemini)/i.test(value) ? 'Google' : /^groq/i.test(value) ? 'Groq' : /^(claude|anthropic)/i.test(value) ? 'Claude' : null
+    if (name === 'USE') found.use = /^off/i.test(value) ? 'off' : /^(google|gemini)/i.test(value) ? 'Google' : /^deepseek/i.test(value) ? 'DeepSeek' : /^groq/i.test(value) ? 'Groq' : /^(claude|anthropic)/i.test(value) ? 'Claude' : null
     else if (LINES.some(([, known]) => known === name)) {
       const key = findKey(value)
       if (key) found.keys.set(key.provider, key.key)
@@ -35,7 +35,7 @@ export function writeSecret(path: string, text: string) {
 const write = ({ use, keys }: Keys) => writeSecret(keyFile, `# Your API keys for Ask AI. This file stays on this computer: do not upload, send or share it.
 # Paste a key after its = sign and save, or use Settings > AI connection in the app, which also checks it.
 
-# The service that replies: Google, Groq, Claude or off. Leave empty to use the first key below.
+# The service that replies: Google, DeepSeek, Groq, Claude or off. Leave empty to use the first key below.
 USE=${use ?? ''}
 
 ${LINES.map(([provider, name]) => `${name}=${keys.get(provider) ?? ''}`).join('\n')}
@@ -71,5 +71,9 @@ export function prepareKeys() {
     mkdirSync(keysDir, { recursive: true })
     renameSync(oldTokens, tokens)
   }
-  if (!existsSync(keyFile)) write({ use: null, keys: new Map() })
+  if (!existsSync(keyFile)) return write({ use: null, keys: new Map() })
+  // A line for each service that came later. The rest of the file stays as the person left it.
+  const text = readFileSync(keyFile, 'utf8')
+  const missing = LINES.map(([, name]) => name).filter((name) => !new RegExp(`^\\s*${name}\\s*=`, 'm').test(text))
+  if (missing.length) writeSecret(keyFile, `${text.trimEnd()}\n${missing.map((name) => `${name}=\n`).join('')}`)
 }

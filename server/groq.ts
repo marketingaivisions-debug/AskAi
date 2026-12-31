@@ -42,7 +42,7 @@ const picture = (block: { source: unknown }): ChatCompletionContentPart => {
   const source = block.source as { media_type: string; data: string }
   return { type: 'image_url', image_url: { url: `data:${source.media_type};base64,${source.data}` } }
 }
-function documentText(block: Extract<Block, { type: 'document' }>): string {
+export function documentText(block: Extract<Block, { type: 'document' }>): string {
   const name = block.title ?? 'file'
   return block.source.type === 'text' ? `<file name="${name}">\n${block.source.data}\n</file>` : `[The file ${name} is a PDF, which this AI cannot read. Tell the person.]`
 }

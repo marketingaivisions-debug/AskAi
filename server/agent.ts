@@ -1,8 +1,9 @@
 import Anthropic from '@anthropic-ai/sdk'
 import type { ChatEvent, ChatView, Mention, Risk } from '../shared/types.ts'
 import { addMessage, createChat, deleteFile, fileBlock, getChat, getFile, getMessages, messageViews, setChat, setMeta, summary, toRequest, turnContext, type ChatRow, type MessageRow } from './chats.ts'
-import { BadReply, claudeClient, currentProvider, explain, isServiceError, modelFor, recordUsage, requireReady, UserError, type Answer, type Live } from './ai.ts'
+import { BadReply, claudeClient, currentProvider, explain, follow, isServiceError, modelFor, recordUsage, requireReady, UserError, type Answer, type Live } from './ai.ts'
 import { all, getSettings, newId, one, run } from './db.ts'
+import { askDeepSeek } from './deepseek.ts'
 import { askGoogle, withoutMarks } from './google.ts'
 import { askGroq } from './groq.ts'
 import { noteRun } from './tasks.ts'
@@ -233,13 +234,13 @@ function ask(chat: ChatRow, history: MessageRow[], work: { live: string }, signa
   const model = modelFor(chat.model)
   const provider = currentProvider()
   if (provider === 'Google') return askGoogle({ model, system: chat.system, tools: chat.tools, messages: toRequest(history) }, live, signal)
+  if (provider === 'DeepSeek') return askDeepSeek({ model, system: chat.system, tools: chat.tools, messages: toRequest(history) }, live, signal)
   // A chat that began with another service has more tools than Groq's free plan has room for.
   if (provider === 'Groq') return askGroq({ model, system: chat.system, tools: JSON.stringify((JSON.parse(chat.tools) as { name: string }[]).filter((tool) => !EXTRA.has(tool.name))), messages: toRequest(history) }, live, signal)
   return askClaude({ ...chat, model }, history, live, signal)
 }
-async function askClaude(chat: ChatRow, history: MessageRow[], live: Live, signal: AbortSignal): Promise<Answer> {
-  let started = false
-  const stream = claudeClient().beta.messages.stream({
+function askClaude(chat: ChatRow, history: MessageRow[], live: Live, signal: AbortSignal): Promise<Answer> {
+  return follow(claudeClient().beta.messages.stream({
     model: chat.model,
     max_tokens: 64_000,
     system: chat.system,
@@ -251,23 +252,7 @@ async function askClaude(chat: ChatRow, history: MessageRow[], live: Live, signa
     // If a safety check stops the main model, the service answers with another one in the same request.
     fallbacks: 'default',
     betas: ['server-side-fallback-2026-07-01', 'thinking-display-updates-2026-08-18'],
-  }, { signal })
-  for await (const event of stream) {
-    if (event.type === 'content_block_start') {
-      const block = event.content_block
-      if (block.type === 'text' && started) live.text('\n\n')
-      if (block.type === 'thinking') live.activity('Thinking')
-      if (block.type === 'tool_use') live.activity('Preparing the next step')
-    } else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      started = true
-      live.text(event.delta.text)
-    }
-  }
-  const { model, content, stop_reason, usage } = await stream.finalMessage()
-  return {
-    model, content: content as Anthropic.Beta.BetaContentBlockParam[], stop: stop_reason,
-    usage: { input: usage.input_tokens, output: usage.output_tokens, read: usage.cache_read_input_tokens ?? 0, write: usage.cache_creation_input_tokens ?? 0 },
-  }
+  }, { signal }), live)
 }
 
 /** Runs the calls in the last message. Returns false when some are still waiting for an answer. */

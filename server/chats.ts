@@ -109,8 +109,8 @@ export function messageViews(rows: MessageRow[]): MessageView[] {
     const blocks: BlockView[] = []
     for (const block of row.content) {
       if (block.type === 'text' && block.text.trim()) blocks.push({ type: 'text', text: block.text })
-      // The model's short progress notes between actions arrive as thinking blocks.
-      if (block.type === 'thinking' && block.thinking.trim()) blocks.push({ type: 'text', text: block.thinking })
+      // Claude's short progress notes between actions arrive as thinking blocks. DeepSeek's hold all of its thinking, which is not for reading.
+      if (block.type === 'thinking' && !('deepseek' in block) && block.thinking.trim()) blocks.push({ type: 'text', text: block.thinking })
       const step = block.type === 'tool_use' ? row.meta.steps?.[block.id] : undefined
       if (block.type === 'tool_use' && step) blocks.push({ type: 'step', id: block.id, ...step })
     }

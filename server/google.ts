@@ -256,7 +256,7 @@ async function read(stream: Chunks, model: string, live: Live, signal: AbortSign
   if (finish !== 'STOP' || !content.length) throw new BadReply()
   return answer(calls.length ? 'tool_use' : 'end_turn', content)
 }
-/** Google's signatures mean nothing to Claude, which refuses fields it does not know. */
+/** Google's signatures and DeepSeek's thinking mean nothing to Claude, which refuses what it does not know. */
 export const withoutMarks = (messages: Param[]) => messages.map((message) => ({
-  ...message, content: (message.content as (Block & { google?: unknown })[]).map(({ google, ...block }) => block),
-})) as Param[]
+  ...message, content: (message.content as (Block & { google?: unknown; deepseek?: true })[]).filter((block) => !block.deepseek).map(({ google, ...block }) => block),
+})).filter((message) => message.content.length) as Param[]

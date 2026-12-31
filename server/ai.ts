@@ -8,6 +8,9 @@ import { keepKey, savedKey } from './keys.ts'
 
 const CLAUDE_MODEL = process.env.ASK_AI_MODEL ?? 'claude-opus-5-6'
 const GROQ_MODEL = process.env.ASK_AI_GROQ_MODEL ?? 'openai/gpt-oss-120b'
+/** DeepSeek's quick model. It also reads pictures and files, which its larger one does not. */
+const DEEPSEEK_MODEL = 'deepseek-flash'
+export const DEEPSEEK_URL = process.env.DEEPSEEK_BASE_URL ?? 'https://api.deepseek.com'
 /** The setting that lets the app pick the quickest Google model for each message. */
 export const AUTO = 'auto'
 /** Google's models that are free to use on the free plan and can work with the app's tools, in the order they are asked. */
@@ -40,7 +43,28 @@ export interface Answer { model: string; content: Anthropic.Beta.BetaContentBloc
 /** Where a reply goes while it is being written. */
 export interface Live { text: (text: string) => void; activity: (label: string) => void }
 
-const modelProvider = (model: string): Provider => (model.startsWith('claude') ? 'Claude' : model === AUTO || model.startsWith('gemini') ? 'Google' : 'Groq')
+/** Follows a reply in Claude's format while it is being written. */
+export async function follow(stream: ReturnType<Anthropic['beta']['messages']['stream']>, live: Live): Promise<Answer> {
+  let started = false
+  for await (const event of stream) {
+    if (event.type === 'content_block_start') {
+      const block = event.content_block
+      if (block.type === 'text' && started) live.text('\n\n')
+      if (block.type === 'thinking') live.activity('Thinking')
+      if (block.type === 'tool_use') live.activity('Preparing the next step')
+    } else if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
+      started = true
+      live.text(event.delta.text)
+    }
+  }
+  const { model, content, stop_reason, usage } = await stream.finalMessage()
+  return {
+    model, content: content as Anthropic.Beta.BetaContentBlockParam[], stop: stop_reason,
+    usage: { input: usage.input_tokens, output: usage.output_tokens, read: usage.cache_read_input_tokens ?? 0, write: usage.cache_creation_input_tokens ?? 0 },
+  }
+}
+
+const modelProvider = (model: string): Provider => (model.startsWith('claude') ? 'Claude' : model === AUTO || model.startsWith('gemini') ? 'Google' : model.startsWith('deepseek') ? 'DeepSeek' : 'Groq')
 
 /** The service in use. It follows from the kind of key. A key saved in the app wins over one set on the computer. */
 function connection(): { provider: Provider; key?: string } | null {
@@ -48,10 +72,11 @@ function connection(): { provider: Provider; key?: string } | null {
   if (saved) return saved
   if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) return { provider: 'Claude' }
   if (process.env.GEMINI_API_KEY) return { provider: 'Google' }
+  if (process.env.DEEPSEEK_API_KEY) return { provider: 'DeepSeek' }
   return process.env.GROQ_API_KEY ? { provider: 'Groq' } : null
 }
 export const currentProvider = () => connection()?.provider ?? null
-export const currentModel = () => ({ Google: getSettings().googleModel, Groq: GROQ_MODEL, Claude: CLAUDE_MODEL })[currentProvider() ?? 'Google']
+export const currentModel = () => ({ Google: getSettings().googleModel, DeepSeek: DEEPSEEK_MODEL, Groq: GROQ_MODEL, Claude: CLAUDE_MODEL })[currentProvider() ?? 'Google']
 /** A chat keeps its model, unless the key now belongs to another service. With Google, the model in Settings counts for every chat. */
 export const modelFor = (chatModel: string) => (currentProvider() !== 'Google' && modelProvider(chatModel) === currentProvider() ? chatModel : currentModel())
 
@@ -61,6 +86,13 @@ export function aiStatus(): AiStatus {
 }
 export const claudeClient = () => { const key = connection()?.key; return key ? new Anthropic({ apiKey: key }) : new Anthropic() }
 export const groqClient = () => { const key = connection()?.key; return key ? new Groq({ apiKey: key }) : new Groq() }
+
+/** DeepSeek is reached through Claude's library, so what is set on the computer for Claude has to be kept out of it. */
+function deepseekWith(key: string) {
+  const forClaude = (process.env.ANTHROPIC_CUSTOM_HEADERS ?? '').split('\n').filter((line) => line.includes(':')).map((line) => [line.slice(0, line.indexOf(':')).trim(), null])
+  return new Anthropic({ baseURL: `${DEEPSEEK_URL}/anthropic`, authToken: key, defaultHeaders: Object.fromEntries(forClaude) })
+}
+export const deepseekClient = () => deepseekWith(connection()?.key ?? process.env.DEEPSEEK_API_KEY ?? 'none')
 
 // Never Vertex, whatever is set on the computer. Retries are the app's own, so the person sees the wait.
 const googleWith = (apiKey?: string) => new GoogleGenAI({ apiKey: apiKey ?? process.env.GEMINI_API_KEY, vertexai: false })
@@ -98,17 +130,23 @@ export async function saveKey(pasted: string) {
     else if (provider === 'Google') {
       if (!(await listGoogle(googleWith(apiKey))).length) throw new UserError('Google accepted this key, but it cannot use any of the models this app needs. Create a key in another project at aistudio.google.com/api-keys.')
     }
+    else if (provider === 'DeepSeek') {
+      const { is_available } = await deepseekWith(apiKey).get<{ is_available?: boolean }>(`${DEEPSEEK_URL}/user/balance`, { maxRetries: 1 })
+      if (is_available === false) throw new UserError(`This DeepSeek key works, but ${NO_CREDIT} Then press Connect again.`)
+    }
     else {
       const { data } = await new Groq({ apiKey, maxRetries: 1 }).models.list()
       if (!data.some((model) => model.id === GROQ_MODEL)) throw new UserError(`Groq accepted this key, but it cannot use the model ${GROQ_MODEL}. Allow that model in your Groq project's settings, or create the key in another project.`)
     }
   } catch (error) {
     // Only the service, the length and the kind of refusal. The key itself is never logged.
-    console.warn(`API key refused: ${provider}, ${apiKey.length} characters, ${isServiceError(error) ? `status ${(error as { status?: number }).status ?? 'none, could not connect'}` : error instanceof UserError ? 'model not available' : 'could not connect'}`)
+    console.warn(`API key refused: ${provider}, ${apiKey.length} characters, ${isServiceError(error) ? `status ${(error as { status?: number }).status ?? 'none, could not connect'}` : error instanceof UserError ? 'accepted, but not ready to use' : 'could not connect'}`)
     throw new UserError(explainKey(error, provider))
   }
   keepKey(provider, apiKey)
 }
+const NO_CREDIT = 'its account has no credit left. Add some at platform.deepseek.com/top_up.'
+const KEY_PAGES: Record<Provider, string> = { Google: 'aistudio.google.com/api-keys', DeepSeek: 'platform.deepseek.com/api_keys', Groq: 'console.groq.com/keys', Claude: 'platform.claude.com/settings/keys' }
 /** Google answers 400, not 401, for most wrong keys. */
 export const BAD_GOOGLE_KEY = /API_KEY_INVALID|api key (not valid|invalid|expired)/i
 function explainKey(error: unknown, provider: Provider): string {
@@ -122,7 +160,7 @@ function explainKey(error: unknown, provider: Provider): string {
     if (status === 401 || BAD_GOOGLE_KEY.test(reason)) return 'This key was not accepted by Google. It may be incomplete, deleted or expired. If you made it in the last minute, wait a minute and press Connect again. Otherwise create a new key at aistudio.google.com/api-keys and use the copy button there.'
     if (status === 403) return 'Google has blocked this key. That happens to keys that were shared or leaked, and to old keys without restrictions. Create a new key at aistudio.google.com/api-keys.'
   }
-  if (status === 401) return `This key was not accepted by ${name}. It may be incomplete, deleted or turned off. Create a new key at ${provider === 'Groq' ? 'console.groq.com/keys' : 'platform.claude.com/settings/keys'} and use the copy button there.`
+  if (status === 401) return `This key was not accepted by ${name}. It may be incomplete, deleted or turned off. Create a new key at ${KEY_PAGES[provider]} and use the copy button there.`
   if (status === 403) return `${name} refused this key or this internet connection. If you use a VPN, turn it off and try again. Otherwise create a new key.`
   return explain(error)
 }
@@ -132,7 +170,7 @@ export const isServiceError = (error: unknown) => error instanceof Anthropic.API
 export function logServiceError(model: string, error: unknown) {
   if (!isServiceError(error)) return
   const { status, message } = error as { status?: number; message: string }
-  console.warn(`AI service error: ${model}, status ${status ?? 'none'}, ${message.replace(/\s+/g, ' ').replace(/AQ\.[\w.-]+|AIza[\w-]+|gsk_[\w-]+|sk-ant-[\w-]+/g, '[key]').slice(0, 600)}`)
+  console.warn(`AI service error: ${model}, status ${status ?? 'none'}, ${message.replace(/\s+/g, ' ').replace(/AQ\.[\w.-]+|AIza[\w-]+|gsk_[\w-]+|sk-[\w-]+|\*{2,}\w+/g, '[key]').slice(0, 600)}`)
 }
 export function explain(error: unknown): string {
   if (error instanceof UserError) return error.message
@@ -141,6 +179,7 @@ export function explain(error: unknown): string {
   if (!(error instanceof Anthropic.APIError) && !(error instanceof Groq.APIError) && !(error instanceof GoogleError)) return 'Something went wrong in the app. Try again.'
   const status = error.status ?? 0
   if (status === 401 || (error instanceof GoogleError && BAD_GOOGLE_KEY.test(error.message))) return 'The API key was not accepted. Check it in Settings, under AI connection.'
+  if (status === 402) return `DeepSeek did not reply, because ${NO_CREDIT} Then try again.`
   if (status === 403) return 'This API key is not allowed to use the AI model.'
   if (status === 404) return 'This API key has no access to the AI model.'
   if (status === 429) return 'The AI service is getting too many requests from this key. Wait a minute and try again.'
@@ -164,6 +203,8 @@ const PRICES: Record<string, TokenUsage> = {
   'openai/gpt-oss-120b': { input: 0.33, output: 0.71, read: 0.165, write: 0 },
   'openai/gpt-oss-20b': { input: 0.17, output: 0.36, read: 0.085, write: 0 },
   'qwen/qwen3.8-27b': { input: 0.8, output: 4, read: 0.8, write: 0 },
+  // At its busy hours, on weekdays. Half of this at other times.
+  'deepseek-flash': { input: 0.3, output: 1.2, read: 0.006, write: 0 },
   'gemini-helium': { input: 1.5, output: 7.5, read: 0.075, write: 0 },
   'gemini-4-hydrogen': { input: 1.5, output: 7.5, read: 0.075, write: 0 },
   'gemini-4-carbon': { input: 4, output: 20, read: 0.2, write: 0 },
@@ -175,7 +216,7 @@ const PRICES: Record<string, TokenUsage> = {
   'gemini-3.8-flash': { input: 1.5, output: 7.5, read: 0.15, write: 0 },
 }
 export function recordUsage(chatId: string, model: string, used: TokenUsage) {
-  const price = PRICES[model] ?? (/image|banana/.test(model) ? { input: 0.5, output: 60, read: 0.05, write: 0 } : undefined) ?? PRICES[{ Claude: 'claude-opus-5-6', Google: 'gemini-3.8-flash', Groq: 'qwen/qwen3.8-27b' }[modelProvider(model)]]!
+  const price = PRICES[model] ?? (/image|banana/.test(model) ? { input: 0.5, output: 60, read: 0.05, write: 0 } : undefined) ?? PRICES[{ Claude: 'claude-opus-5-6', Google: 'gemini-3.8-flash', DeepSeek: 'deepseek-flash', Groq: 'qwen/qwen3.8-27b' }[modelProvider(model)]]!
   const cost = (used.input * price.input + used.output * price.output + used.read * price.read + used.write * price.write) / 1_000_000
   run('INSERT INTO usage (chat_id, model, input, output, cache_read, cache_write, cost, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     chatId, model, used.input, used.output, used.read, used.write, cost, Date.now())

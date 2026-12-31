@@ -9,7 +9,7 @@ import { beforeEach, test } from 'node:test'
 const { dataDir } = await import('../server/db.ts')
 const { keepKey, keysDir, prepareKeys, removeKey, savedKey } = await import('../server/keys.ts')
 const file = join(keysDir, 'api-keys.env')
-const GOOGLE = 'AQ.test-key_for.the-stand-in_only', GROQ = 'gsk_test_key_for_the_stand_in_only', CLAUDE = 'sk-ant-test-key-long-enough'
+const GOOGLE = 'AQ.test-key_for.the-stand-in_only', GROQ = 'gsk_test_key_for_the_stand_in_only', CLAUDE = 'sk-ant-test-key-long-enough', DEEPSEEK = 'sk-MadeUpKeyForTheStandInOnly0000'
 beforeEach(() => rmSync(keysDir, { recursive: true, force: true }))
 
 test('tests never touch the real keys folder', () => {
@@ -47,6 +47,18 @@ test('the file can be filled in by hand', () => {
   // The example that is uploaded has the same lines, and no keys.
   const lines = (text: string) => text.split(/\r?\n/).filter((line) => /^\w+=/.test(line))
   assert.deepEqual(lines(readFileSync('keys/api-keys.example.env', 'utf8')), lines(empty))
+})
+test('a file from before DeepSeek gets a line for it, and nothing else in it changes', () => {
+  prepareKeys()
+  const before = `# my own note\r\nUSE=google\r\nGEMINI_API_KEY=${GOOGLE}\r\nGROQ_API_KEY=paste here\r\nANTHROPIC_API_KEY=\r\n`
+  writeFileSync(file, before)
+  prepareKeys()
+  assert.equal(readFileSync(file, 'utf8'), `${before.trimEnd()}\nDEEPSEEK_API_KEY=\n`)
+  prepareKeys()
+  assert.equal(readFileSync(file, 'utf8').match(/DEEPSEEK/g)!.length, 1)
+  assert.equal(savedKey()?.provider, 'Google')
+  writeFileSync(file, readFileSync(file, 'utf8').replace('DEEPSEEK_API_KEY=', `DEEPSEEK_API_KEY=${DEEPSEEK}`).replace('USE=google', 'USE=deepseek'))
+  assert.deepEqual(savedKey(), { provider: 'DeepSeek', key: DEEPSEEK })
 })
 test('keys from earlier versions move over once, and a newer key wins', () => {
   writeFileSync(join(dataDir, 'ai-key'), `${GOOGLE}\n`)
