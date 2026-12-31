@@ -4,11 +4,17 @@ An assistant for an agency. It starts with 12 made-up sample sub-accounts and wo
 
 ## Start it
 
-Needs Node 24 or newer. The first time, run `npm install`. Then:
+Needs [Node](https://nodejs.org) 24 or newer. The first time:
+
+    git clone https://github.com/marketingaivisions-debug/AskAi.git
+    cd AskAi
+    npm install
+
+Then, every time:
 
     npm start
 
-Open http://localhost:4100. Add an API key in Settings, under AI connection.
+Open http://localhost:4100. Add an API key in Settings, under AI connection. It is kept in the `keys` folder on your computer and is never uploaded: see [keys/README.md](keys/README.md).
 
 | Key | Where to get it | What to expect |
 |---|---|---|
@@ -44,7 +50,7 @@ To practise with GoHighLevel, connect the made-up tokens from `test/fake-ghl.ts`
 ## Good to know
 
 - There is no sign-in. The app only answers this computer. Do not put it online as it is.
-- Chats, files, settings, the API key and the GoHighLevel tokens are in the `data` folder. Do not share it. Deleting that folder starts over.
+- Chats, files and settings are in the `data` folder, API keys and GoHighLevel tokens in the `keys` folder. Both stay on your computer and are not in this repository. Do not share them. Deleting `data` starts over.
 - Scheduled tasks start by themselves only while the app is running.
 - Web search needs a Google or Claude key, and pictures need a Google key. Google may ask for billing to be turned on for them.
 - With a Google key, choose the model in Settings, under AI connection. Automatic uses the quickest one. When it is silent for 2.5 seconds, overloaded or out of its free limit, another one answers.

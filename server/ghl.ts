@@ -1,9 +1,10 @@
 // The connection to GoHighLevel: its tokens, its web address, and what the app remembers about real records.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { GhlStatus } from '../shared/types.ts'
 import { UserError } from './ai.ts'
-import { addHistory, all, dataDir, one, run, saveSettings, transaction } from './db.ts'
+import { addHistory, all, one, run, saveSettings, transaction } from './db.ts'
+import { keysDir, writeSecret } from './keys.ts'
 
 const BASE = () => process.env.GHL_BASE_URL ?? 'https://services.leadconnectorhq.com'
 /** Newer addresses ask for a newer version. */
@@ -27,9 +28,9 @@ export class GhlError extends Error {
 
 // ---- Tokens. They stay in this file: never in a reply, a log or the page.
 interface Tokens { agency?: { token: string; companyId: string }; accounts: Record<string, string> }
-const tokenFile = join(dataDir, 'ghl.json')
+const tokenFile = join(keysDir, 'gohighlevel.json')
 const tokens = (): Tokens => (existsSync(tokenFile) ? JSON.parse(readFileSync(tokenFile, 'utf8')) as Tokens : { accounts: {} })
-const keep = (next: Tokens) => (next.agency || Object.keys(next.accounts).length ? writeFileSync(tokenFile, JSON.stringify(next), { mode: 0o600 }) : rmSync(tokenFile, { force: true }))
+const keep = (next: Tokens) => (next.agency || Object.keys(next.accounts).length ? writeSecret(tokenFile, JSON.stringify(next)) : rmSync(tokenFile, { force: true }))
 /** While GoHighLevel is connected, the app works in real sub-accounts only and the samples are out of reach. */
 export const ghlConnected = () => existsSync(tokenFile)
 export const agency = () => tokens().agency

@@ -1,11 +1,10 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import { ApiError as GoogleError, GoogleGenAI } from '@google/genai'
 import Groq from 'groq-sdk'
 import { findKey, KEY_HELP, KEY_NAMES, type Provider } from '../shared/keys.ts'
 import type { AiModel, AiStatus, Usage } from '../shared/types.ts'
-import { dataDir, getSettings, one, run } from './db.ts'
+import { getSettings, one, run } from './db.ts'
+import { keepKey, savedKey } from './keys.ts'
 
 const CLAUDE_MODEL = process.env.ASK_AI_MODEL ?? 'claude-opus-5-6'
 const GROQ_MODEL = process.env.ASK_AI_GROQ_MODEL ?? 'openai/gpt-oss-120b'
@@ -22,7 +21,6 @@ const NOTES: Record<string, string> = {
 const NOT_FOR_CHAT = /image|banana|omni|tts|audio|live|embedding|computer|robotics|customtools|latest|^gemini-[12]\./
 /** Groq's main model reads text only. This one takes over while a chat has a recent picture in it. */
 export const PICTURE_MODEL = 'qwen/qwen3.8-27b'
-const keyFile = join(dataDir, 'ai-key')
 
 /** A problem worth showing to the person as it is. */
 export class UserError extends Error {
@@ -42,13 +40,12 @@ export interface Answer { model: string; content: Anthropic.Beta.BetaContentBloc
 /** Where a reply goes while it is being written. */
 export interface Live { text: (text: string) => void; activity: (label: string) => void }
 
-const savedKey = () => (existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : '')
 const modelProvider = (model: string): Provider => (model.startsWith('claude') ? 'Claude' : model === AUTO || model.startsWith('gemini') ? 'Google' : 'Groq')
 
 /** The service in use. It follows from the kind of key. A key saved in the app wins over one set on the computer. */
 function connection(): { provider: Provider; key?: string } | null {
-  const key = savedKey()
-  if (key) return { provider: findKey(key)?.provider ?? 'Claude', key }
+  const saved = savedKey()
+  if (saved) return saved
   if (process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN) return { provider: 'Claude' }
   if (process.env.GEMINI_API_KEY) return { provider: 'Google' }
   return process.env.GROQ_API_KEY ? { provider: 'Groq' } : null
@@ -110,7 +107,7 @@ export async function saveKey(pasted: string) {
     console.warn(`API key refused: ${provider}, ${apiKey.length} characters, ${isServiceError(error) ? `status ${(error as { status?: number }).status ?? 'none, could not connect'}` : error instanceof UserError ? 'model not available' : 'could not connect'}`)
     throw new UserError(explainKey(error, provider))
   }
-  writeFileSync(keyFile, apiKey, { mode: 0o600 })
+  keepKey(provider, apiKey)
 }
 /** Google answers 400, not 401, for most wrong keys. */
 export const BAD_GOOGLE_KEY = /API_KEY_INVALID|api key (not valid|invalid|expired)/i
@@ -128,9 +125,6 @@ function explainKey(error: unknown, provider: Provider): string {
   if (status === 401) return `This key was not accepted by ${name}. It may be incomplete, deleted or turned off. Create a new key at ${provider === 'Groq' ? 'console.groq.com/keys' : 'platform.claude.com/settings/keys'} and use the copy button there.`
   if (status === 403) return `${name} refused this key or this internet connection. If you use a VPN, turn it off and try again. Otherwise create a new key.`
   return explain(error)
-}
-export function removeKey() {
-  rmSync(keyFile, { force: true })
 }
 
 export const isServiceError = (error: unknown) => error instanceof Anthropic.APIError || error instanceof Groq.APIError || error instanceof GoogleError

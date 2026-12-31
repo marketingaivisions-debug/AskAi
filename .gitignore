@@ -1,5 +1,12 @@
 node_modules/
 dist/
+
+# Private: chats, files and settings
 data/
+
+# Private: API keys and tokens. Only the guide and the empty example are uploaded.
+keys/*
+!keys/README.md
+!keys/api-keys.example.env
 .env
 .env.*

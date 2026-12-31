@@ -11,7 +11,7 @@ after(ai.close)
 const { app } = await import('../server/app.ts')
 const { all, one, run, saveSettings } = await import('../server/db.ts')
 const { chatView, decide, recover, retry, sendMessage, settled, startChat, stop, watchChat } = await import('../server/agent.ts')
-const { removeKey } = await import('../server/ai.ts')
+const { removeKey } = await import('../server/keys.ts')
 const { listAccounts, changeAccounts } = await import('../server/accounts.ts')
 
 const call = (method: string, path: string, value?: unknown, headers: Record<string, string> = {}) =>

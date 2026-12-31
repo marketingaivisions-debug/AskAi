@@ -135,7 +135,7 @@ function Connection() {
   const [limit, setLimit] = useState(String(settings.monthlyLimit))
   return (
     <div className="stack">
-      <Row title="Status" note={ai.connected ? <>{ai.provider && KEY_NAMES[ai.provider]}{ai.provider !== 'Google' && `, model ${ai.model}`}. {ai.source === 'saved' ? 'Your key is saved in this app\'s data folder on this computer.' : 'Using the key already set on this computer.'}</> : 'Ask AI needs an API key from Google AI Studio, Groq or Claude to reply.'}>{ai.connected ? <Badge kind="ok">Connected</Badge> : <Badge kind="warn">Not connected</Badge>}</Row>
+      <Row title="Status" note={ai.connected ? <>{ai.provider && KEY_NAMES[ai.provider]}{ai.provider !== 'Google' && `, model ${ai.model}`}. {ai.source === 'saved' ? 'Your key is saved in the keys folder on this computer.' : 'Using the key already set on this computer.'}</> : 'Ask AI needs an API key from Google AI Studio, Groq or Claude to reply.'}>{ai.connected ? <Badge kind="ok">Connected</Badge> : <Badge kind="warn">Not connected</Badge>}</Row>
       {ai.provider === 'Google' && <GoogleModel />}
       <form className="stack" onSubmit={async (event) => {
         event.preventDefault()

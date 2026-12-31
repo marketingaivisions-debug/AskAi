@@ -45,6 +45,7 @@ Chatting with Ask AI from WhatsApp / SMS / Slack, voice mode, connectors other t
 - **Answers with more than text** (`web/Reply.tsx`, `web/Chart.tsx`). The AI writes a chart or diagram as a marked text block and the page draws it. Diagrams are shown as pictures, so they cannot run code, follow links or load anything. A block that cannot be drawn shows its text instead.
 - **Web search and pictures** (`server/search.ts`, `server/pictures.ts`) run as separate requests with the same key. Text from web pages is passed on as information, not as instructions.
 - Money totals are added up by the tools, not by the AI: a small stand-by model added 1,550 and 1,800 wrongly in a real test.
+- **Keys** (`server/keys.ts`) are in `keys/`, apart from the chats: one line per AI service in `api-keys.env`, and the GoHighLevel tokens in `gohighlevel.json`. Git ignores both. Removing the key in use never switches to another saved key by itself, because that one may cost money.
 - Listens on `127.0.0.1` only and has no login, so it must not be put online as it is.
 - **Chats are append-only.** System prompt and tool list are frozen per chat. Later changes (approval mode, preferences) are appended as system messages.
 - **Runs belong to the server.** A reply continues if the page is closed; the page reconnects and catches up.

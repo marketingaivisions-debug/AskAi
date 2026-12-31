@@ -55,7 +55,7 @@ test('connecting swaps the samples for real sub-accounts, and disconnecting brin
   await seen()
   await call('DELETE', '/api/ghl')
   assert.equal(listAccounts().length, 12)
-  assert.equal(existsSync(join(process.env.ASK_AI_DATA!, 'ghl.json')), false)
+  assert.equal(existsSync(join(process.env.ASK_AI_DATA!, 'keys', 'gohighlevel.json')), false)
   assert.equal(all('SELECT id FROM refs').length, 0)
   assert.match(checkCall('search_contacts', clinic).problem!, /no sub-account/)
 })

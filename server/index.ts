@@ -2,8 +2,10 @@ import { serve } from '@hono/node-server'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { recover } from './agent.ts'
 import { app } from './app.ts'
+import { prepareKeys } from './keys.ts'
 import { startScheduler } from './scheduler.ts'
 
+prepareKeys()
 recover()
 startScheduler()
 app.use('/*', async (c, next) => {
